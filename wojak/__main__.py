@@ -21,6 +21,9 @@ def main(argv: list[str] | None = None) -> int:
     p_frames = sub.add_parser("frames", help="輸出每個場景的 PNG")
     p_frames.add_argument("script")
     p_frames.add_argument("-o", "--out", help="輸出資料夾（預設 output/<劇情檔名>/frames）")
+    p_render = sub.add_parser("render", help="算出 MP4（含配音、字幕）")
+    p_render.add_argument("script")
+    p_render.add_argument("-o", "--out", help="輸出資料夾（預設 output/<劇情檔名>）")
     args = ap.parse_args(argv)
 
     try:
@@ -36,6 +39,16 @@ def main(argv: list[str] | None = None) -> int:
     print(f"劇情「{script.title}」：{len(script.characters)} 個角色、{len(script.scenes)} 個場景、{n_lines} 句台詞")
     if args.cmd == "check":
         print("格式正確")
+        return 0
+
+    if args.cmd == "render":
+        from .render import render_video
+        out = Path(args.out) if args.out else Path("output") / Path(args.script).stem
+        try:
+            render_video(script, out)
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 1
         return 0
 
     from .compose import render_scenes

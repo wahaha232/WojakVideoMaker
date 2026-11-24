@@ -6,7 +6,7 @@ title: 影片標題（必填）
 characters:                 # 角色表（必填，至少一個）
   <角色代號>:
     asset: 素材名稱          # 必填，對應素材庫或暫用圖（例如 doomer、chad）
-    voice: edge-tts 聲音     # 選填，預設 zh-TW-YunJheNeural
+    voice: edge-tts 聲音     # 選填，預設 zh-CN-YunxiNeural
     name: 顯示名稱           # 選填，預設等於角色代號
 scenes:                     # 場景列表（必填，至少一個）
   - type: card              # 字卡：純文字畫面
@@ -28,7 +28,8 @@ from pathlib import Path
 
 import yaml
 
-DEFAULT_VOICE = "zh-TW-YunJheNeural"
+# zh-TW-YunJheNeural（台灣男聲）2026-11-24 實測只成功 1/6，暫時改用 zh-CN-YunxiNeural
+DEFAULT_VOICE = "zh-CN-YunxiNeural"
 DEFAULT_CARD_DURATION = 2.5
 EMOTIONS = ("neutral", "smile", "cry", "angry", "smug", "sad", "shock")
 SCENE_TYPES = ("card", "dialog")

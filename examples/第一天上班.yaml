@@ -1,7 +1,7 @@
 # 範例劇情（假設資料）
 title: 第一天上班
 characters:
-  doomer: { asset: doomer, voice: zh-TW-YunJheNeural, name: 新人 }
+  doomer: { asset: doomer, voice: zh-CN-YunxiNeural, name: 新人 }
   boss:   { asset: chad,   voice: zh-TW-HsiaoChenNeural, name: 主管 }
   senior: { asset: boomer, voice: zh-TW-HsiaoYuNeural, name: 老鳥 }
 scenes:
