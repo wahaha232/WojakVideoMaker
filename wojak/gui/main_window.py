@@ -1,6 +1,8 @@
 """主視窗：劇情、角色設定、素材庫、預覽、輸出五個分頁（D5 先做前兩個）。"""
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget
 
 from .. import __version__
@@ -77,4 +79,35 @@ def run(argv=None) -> int:
     if example.exists():
         w.script_page.load_file(example)
     w.show()
+    args = argv or sys.argv
+    if "--selftest" in args:
+        out = Path(args[args.index("--selftest") + 1])
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(1000, lambda: _selftest(app, w, out))
     return app.exec()
+
+
+def _selftest(app, w, out: Path) -> None:
+    """打包版驗證用：真的算出範例 MP4、截圖、把結果寫進 selftest.json 後關閉。"""
+    import json
+    import traceback
+
+    from .. import paths
+    out.mkdir(parents=True, exist_ok=True)
+    result = {"app_dir": str(paths.APP_DIR), "bundle_dir": str(paths.BUNDLE_DIR),
+              "script_ok": w.script_page.script is not None}
+    try:
+        w.grab().save(str(out / "window.png"))
+        from ..assets import AssetResolver
+        from ..render import render_video
+        res = AssetResolver()
+        logs = []
+        mp4 = render_video(w.script_page.script, out / "render", log=logs.append, resolver=res)
+        res.close()
+        result.update(mp4=str(mp4), mp4_size=mp4.stat().st_size, log=logs[-3:])
+        from ..cutout import remove_background_ai  # noqa: F401  確認 rembg 有被打包
+        result["rembg_import"] = True
+    except Exception:
+        result["error"] = traceback.format_exc()
+    (out / "selftest.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    app.quit()

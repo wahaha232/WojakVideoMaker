@@ -5,3 +5,6 @@ output/
 assets/library/
 assets/cache/
 tmp/
+build/
+dist/
+*.spec.bak

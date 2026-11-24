@@ -4,3 +4,5 @@ edge-tts>=7.0
 imageio-ffmpeg>=0.5
 rembg[cpu]>=2.0
 PySide6-Essentials>=6.6
+# 打包用
+pyinstaller>=6.0
