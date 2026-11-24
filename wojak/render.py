@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -126,7 +127,8 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
     rows.append(f"file '{segments[-1].image.resolve().as_posix()}'\n")  # concat 格式要求最後一張再列一次
     lst.write_text("".join(rows), encoding="utf-8")
 
-    mp4 = out / f"{out.name}.mp4"
+    title = re.sub(r'[\\/:*?"<>|\s]+', "_", script.title).strip("_") or out.name
+    mp4 = out / f"{title}.mp4"
     cmd = [tts.ffmpeg_exe(), "-y", "-loglevel", "error",
            "-f", "concat", "-safe", "0", "-i", str(lst),
            "-i", str(wav_path),

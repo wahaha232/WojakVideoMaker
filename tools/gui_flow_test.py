@@ -1,0 +1,123 @@
+r"""完整流程整合測試（D8）：只透過介面操作，從貼上劇情到算出 MP4。
+用法：.venv\Scripts\python tools\gui_flow_test.py
+1. 劇情頁貼上新劇情（含格式錯誤 → 修正）
+2. 角色設定頁：把 a 角色指定成素材庫固定一張（#編號），改聲音，套用
+3. 預覽頁：逐格預覽，確認 a 角色用的是指定素材
+4. 輸出頁：背景算圖，確認 MP4 長度、影格內容（指定素材有出現）
+"""
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from PIL import Image, ImageChops  # noqa: E402
+from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+from wojak.gui.main_window import MainWindow  # noqa: E402
+from wojak.library import Library  # noqa: E402
+from wojak.tts import ffmpeg_exe  # noqa: E402
+
+QMessageBox.information = lambda *a, **k: None
+out = ROOT / "tmp" / "flow"
+out.mkdir(parents=True, exist_ok=True)
+
+BAD = """title: 加班之夜
+characters:
+  a: { asset: wojak, voice: zh-TW-HsiaoChenNeural, name: 小美 }
+  b: { asset: npc, name: 同事 }
+scenes:
+  - type: card
+    text: 晚上十點
+  - type: dialog
+    background: office
+    lines:
+      - { who: a, emotion: sleepy, text: 今天又要加班了。 }
+      - { who: b, emotion: neutral, text: 習慣就好。 }
+"""
+GOOD = BAD.replace("emotion: sleepy", "emotion: tired")
+
+with Library() as lib:
+    pick = lib.query(character="wojak", emotion="cry", limit=5)[-1]   # 故意選一張「cry」當固定素材
+PICK_ID = pick.id
+results = []
+app = QApplication(sys.argv)
+w = MainWindow()
+w.show()
+
+
+def check(name, ok, detail=""):
+    results.append((name, bool(ok), detail))
+
+
+def s1():
+    sp = w.script_page
+    sp.editor.setPlainText(BAD)       # 模擬貼上
+    sp.check()
+    check("貼上錯誤劇情會報錯", sp.script is None and sp.errors.count() == 1, sp.errors.item(0).text() if sp.errors.count() else "")
+    sp.editor.setPlainText(GOOD)
+    sp.check()
+    check("修正後通過", sp.script is not None, sp.status.text()[-40:])
+    w.tabs.setCurrentIndex(1)
+    QTimer.singleShot(300, s2)
+
+
+def s2():
+    cp = w.characters_page
+    cp.table.cellWidget(0, 2).setText(f"#{PICK_ID}")
+    cp.table.cellWidget(0, 2).editingFinished.emit()
+    cb = cp.table.cellWidget(1, 3)
+    cb.setCurrentIndex(cb.findData("zh-CN-YunjianNeural"))
+    w.grab().save(str(out / "1_characters.png"))
+    cp.apply()
+    s = w.script_page.script
+    check("套用：素材與聲音", s and s.characters["a"].asset == f"#{PICK_ID}" and s.characters["b"].voice == "zh-CN-YunjianNeural",
+          (s.characters["a"].asset, s.characters["b"].voice) if s else None)
+    w.tabs.setCurrentIndex(3)
+    QTimer.singleShot(300, s3)
+
+
+def s3():
+    pp = w.preview_page
+    pp.list.setCurrentRow(1)
+    cap = pp.caption.text()
+    check("預覽用指定素材", f"#{PICK_ID} " in cap, cap)
+    w.grab().save(str(out / "2_preview.png"))
+    w.tabs.setCurrentIndex(4)
+    op = w.output_page
+    op.out_dir.setText(str(out / "render"))
+    op.start()
+    QTimer.singleShot(500, lambda: wait(0))
+
+
+def wait(n):
+    op = w.output_page
+    if op.worker.isRunning() and n < 300:
+        QTimer.singleShot(500, lambda: wait(n + 1))
+        return
+    w.grab().save(str(out / "3_output.png"))
+    mp4 = op.last_mp4
+    check("算出 MP4", mp4 and Path(mp4).exists(), op.status.text()[-80:])
+    if mp4:
+        info = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", mp4], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace").stderr
+        dur = [ln.strip() for ln in info.splitlines() if "Duration" in ln or "Stream" in ln]
+        check("影音串流", len(dur) == 3 and "1920x1080" in info and "Audio" in info, dur)
+        # 從影片抓第一句的畫面，和預覽圖比對（同一張素材 → 畫面幾乎相同）
+        frame = out / "frame_line1.png"
+        subprocess.run([ffmpeg_exe(), "-loglevel", "error", "-y", "-ss", "3.5", "-i", mp4, "-frames:v", "1", str(frame)])
+        rendered = Image.open(frame).convert("RGB")
+        expected = Image.open(sorted((out / "render" / "frames").glob("scene02_line01_*.png"))[0]).convert("RGB")
+        diff = ImageChops.difference(rendered, expected).convert("L")
+        mean = sum(diff.histogram()[i] * i for i in range(256)) / (rendered.width * rendered.height)
+        check("影片畫面＝指定素材的畫面", mean < 3, f"平均差異 {mean:.2f}")
+    for r in results:
+        print(("通過" if r[1] else "失敗"), r[0], r[2])
+    app.quit()
+
+
+QTimer.singleShot(800, s1)
+app.exec()
+sys.exit(0 if results and all(r[1] for r in results) else 1)

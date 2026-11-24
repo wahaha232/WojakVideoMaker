@@ -24,7 +24,7 @@ scenes:
   - type: movie
   - type: dialog
     lines:
-      - { who: b, emotion: happy, text: 你好 }
+      - { who: b, emotion: dancing, text: 你好 }
       - { who: a }
   - type: card
     duration: 99
@@ -35,9 +35,14 @@ scenes:
         self.assertIn("缺少 asset", msg)
         self.assertIn("type 必須是", msg)
         self.assertIn("「b」不在 characters", msg)
-        self.assertIn("表情「happy」不支援", msg)
+        self.assertIn("表情「dancing」不支援", msg)
         self.assertIn("缺少 text（台詞）", msg)
         self.assertIn("card）缺少 text", msg)
+
+    def test_emotion_alias(self):
+        s = load_script_text("title: t\ncharacters: {a: {asset: x}}\n"
+                             "scenes:\n  - {type: dialog, lines: [{who: a, emotion: Happy, text: 嗨}]}\n")
+        self.assertEqual(s.scenes[0].lines[0].emotion, "smile")
 
     def test_yaml_syntax_error_has_position(self):
         with self.assertRaises(ScriptError) as cm:

@@ -33,6 +33,16 @@ DEFAULT_VOICE = "zh-CN-YunxiNeural"
 DEFAULT_CARD_DURATION = 2.5
 EMOTIONS = ("neutral", "smile", "cry", "angry", "smug", "sad", "shock")
 SCENE_TYPES = ("card", "dialog")
+# LLM 常寫出的表情同義詞 → 支援的表情
+EMOTION_ALIASES = {
+    "happy": "smile", "joy": "smile", "laugh": "smile", "smiling": "smile", "excited": "smile",
+    "crying": "cry", "tears": "cry", "sob": "cry",
+    "mad": "angry", "rage": "angry", "furious": "angry", "annoyed": "angry",
+    "tired": "sad", "depressed": "sad", "upset": "sad", "worried": "sad", "bored": "sad",
+    "surprised": "shock", "shocked": "shock", "scared": "shock", "afraid": "shock", "confused": "shock",
+    "smirk": "smug", "proud": "smug", "confident": "smug",
+    "calm": "neutral", "normal": "neutral", "default": "neutral",
+}
 
 
 class ScriptError(Exception):
@@ -180,7 +190,8 @@ def parse_script(data) -> Script:
                 who = str(who).strip()
                 if declared and who not in declared:
                     errors.append(f"{lw} 的角色「{who}」不在 characters 裡")
-                emo = str(ln.get("emotion", "neutral")).strip()
+                emo = str(ln.get("emotion", "neutral")).strip().lower()
+                emo = EMOTION_ALIASES.get(emo, emo)
                 if emo not in EMOTIONS:
                     errors.append(f"{lw} 的表情「{emo}」不支援（可用：{', '.join(EMOTIONS)}）")
                     emo = "neutral"
