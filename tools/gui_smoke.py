@@ -87,6 +87,46 @@ def step_lib():
 def step3():
     st = w.characters_page.play_status.text()
     results.append(("試聽", st.startswith("播放中"), st[:80]))
+    # 預覽頁
+    w.tabs.setCurrentIndex(3)
+    pp = w.preview_page
+    results.append(("預覽列表", pp.list.count() == 9, pp.list.count()))
+    pp.list.setCurrentRow(2)
+    ok = 2 in pp.cache and not pp.cache[2].isNull() and pp.cache[2].width() == 1920
+    pp.regenerate_current()
+    results.append(("預覽＋重新產生", ok and 2 in pp.cache, pp.caption.text()[:60]))
+    QTimer.singleShot(300, step_preview_shot)
+
+
+def step_preview_shot():
+    w.grab().save(str(out / "6_preview.png"))
+    # 輸出頁：真的算圖
+    w.tabs.setCurrentIndex(4)
+    op = w.output_page
+    op.out_dir.setText(str(ROOT / "tmp" / "gui_render"))
+    op.start()
+    results.append(("背景執行緒啟動", op.worker.isRunning(), ""))
+    QTimer.singleShot(1500, lambda: (w.grab().save(str(out / "7_output_running.png")), wait_output(0)))
+
+
+def wait_output(n):
+    op = w.output_page
+    if op.worker.isRunning() and n < 240:
+        QTimer.singleShot(500, lambda: wait_output(n + 1))
+        return
+    w.grab().save(str(out / "8_output_done.png"))
+    mp4 = op.last_mp4
+    import subprocess
+    from wojak.tts import ffmpeg_exe
+    info = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", mp4 or "none"], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace").stderr if mp4 else ""
+    dur = [ln.strip() for ln in info.splitlines() if "Duration" in ln]
+    results.append(("輸出 MP4", bool(mp4) and Path(mp4).exists() and op.bar.value() == op.bar.maximum(),
+                    (mp4, dur[:1], f"進度 {op.bar.value()}/{op.bar.maximum()}")))
+    finish()
+
+
+def finish():
     for r in results:
         print(("通過" if r[1] else "失敗"), r[0], r[2])
     app.quit()

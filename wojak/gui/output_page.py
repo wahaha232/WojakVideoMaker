@@ -1,0 +1,134 @@
+"""輸出頁：在背景執行緒算出 MP4，顯示進度條和紀錄。"""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QProgressBar,
+                               QPushButton, QVBoxLayout, QWidget)
+
+from ..script import Script
+
+OUTPUT_ROOT = Path(__file__).resolve().parent.parent.parent / "output"
+
+
+def safe_name(title: str) -> str:
+    return re.sub(r'[\\/:*?"<>|\s]+', "_", title).strip("_") or "未命名"
+
+
+class RenderWorker(QThread):
+    log = Signal(str)
+    progress = Signal(int, int)
+    finished_ok = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, script: Script, out_dir: Path):
+        super().__init__()
+        self.script, self.out_dir = script, out_dir
+
+    def run(self):
+        from ..assets import AssetResolver
+        from ..render import render_video
+        resolver = AssetResolver()   # 這個執行緒自己的 SQLite 連線
+        try:
+            mp4 = render_video(self.script, self.out_dir, log=self.log.emit,
+                               progress=lambda a, b: self.progress.emit(a, b), resolver=resolver)
+            self.finished_ok.emit(str(mp4))
+        except Exception as e:
+            self.failed.emit(str(e))
+        finally:
+            resolver.close()
+
+
+class OutputPage(QWidget):
+    render_done = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.script: Script | None = None
+        self.worker: RenderWorker | None = None
+        self.last_mp4: str | None = None
+
+        self.out_dir = QLineEdit()
+        btn_browse = QPushButton("選擇資料夾…")
+        btn_browse.clicked.connect(self.browse)
+        self.btn_render = QPushButton("開始算圖")
+        self.btn_render.clicked.connect(self.start)
+        self.btn_open = QPushButton("開啟輸出資料夾")
+        self.btn_open.clicked.connect(self.open_folder)
+        self.btn_open.setEnabled(False)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1)
+        self.bar.setValue(0)
+        self.status = QLabel("請先在「劇情」頁輸入正確的劇情")
+        self.logbox = QPlainTextEdit()
+        self.logbox.setReadOnly(True)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("輸出資料夾："))
+        row.addWidget(self.out_dir, 1)
+        row.addWidget(btn_browse)
+        row2 = QHBoxLayout()
+        row2.addWidget(self.btn_render)
+        row2.addWidget(self.bar, 1)
+        row2.addWidget(self.btn_open)
+        lay = QVBoxLayout(self)
+        lay.addLayout(row)
+        lay.addLayout(row2)
+        lay.addWidget(self.status)
+        lay.addWidget(self.logbox, 1)
+        self.set_script(None)
+
+    def set_script(self, script: Script | None):
+        self.script = script
+        busy = self.worker is not None and self.worker.isRunning()
+        self.btn_render.setEnabled(script is not None and not busy)
+        if script:
+            self.out_dir.setText(str(OUTPUT_ROOT / safe_name(script.title)))
+            if not busy:
+                self.status.setText(f"準備算出「{script.title}」（需要網路產生配音）")
+        elif not busy:
+            self.status.setText("請先在「劇情」頁輸入正確的劇情")
+
+    def browse(self):
+        d = QFileDialog.getExistingDirectory(self, "選擇輸出資料夾", self.out_dir.text() or str(OUTPUT_ROOT))
+        if d:
+            self.out_dir.setText(d)
+
+    def start(self):
+        if not self.script or (self.worker and self.worker.isRunning()):
+            return
+        self.logbox.clear()
+        self.bar.setRange(0, 1)
+        self.bar.setValue(0)
+        self.btn_render.setEnabled(False)
+        self.btn_open.setEnabled(False)
+        self.status.setText("算圖中……")
+        self.worker = RenderWorker(self.script, Path(self.out_dir.text()))
+        self.worker.log.connect(self.logbox.appendPlainText)
+        self.worker.progress.connect(self._on_progress)
+        self.worker.finished_ok.connect(self._on_done)
+        self.worker.failed.connect(self._on_failed)
+        self.worker.start()
+
+    def _on_progress(self, done: int, total: int):
+        self.bar.setRange(0, total)
+        self.bar.setValue(done)
+
+    def _on_done(self, mp4: str):
+        self.last_mp4 = mp4
+        self.status.setText(f"<span style='color:#27ae60'>完成</span>：{mp4}")
+        self.btn_render.setEnabled(self.script is not None)
+        self.btn_open.setEnabled(True)
+        self.render_done.emit(mp4)
+
+    def _on_failed(self, err: str):
+        self.status.setText(f"<span style='color:#c0392b'>失敗</span>：{err}")
+        self.logbox.appendPlainText("失敗：" + err)
+        self.btn_render.setEnabled(self.script is not None)
+
+    def open_folder(self):
+        if self.last_mp4:
+            os.startfile(str(Path(self.last_mp4).parent))

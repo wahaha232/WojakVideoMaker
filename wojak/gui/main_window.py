@@ -1,21 +1,15 @@
 """主視窗：劇情、角色設定、素材庫、預覽、輸出五個分頁（D5 先做前兩個）。"""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QTabWidget
+from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget
 
 from .. import __version__
 from ..assets import AssetResolver
 from .characters_page import CharactersPage
 from .library_page import LibraryPage
+from .output_page import OutputPage
+from .preview_page import PreviewPage
 from .script_page import EXAMPLES, ScriptPage
-
-
-def _todo(text: str) -> QLabel:
-    lbl = QLabel(text)
-    lbl.setAlignment(Qt.AlignCenter)
-    lbl.setStyleSheet("color: #888; font-size: 16px;")
-    return lbl
 
 
 class MainWindow(QMainWindow):
@@ -32,8 +26,10 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.characters_page, "角色設定")
         self.library_page = LibraryPage()
         self.tabs.addTab(self.library_page, "素材庫")
-        self.tabs.addTab(_todo("預覽頁：排程 D7（12/2）"), "預覽")
-        self.tabs.addTab(_todo("輸出頁：排程 D7（12/2）"), "輸出")
+        self.preview_page = PreviewPage(self.resolver, self.reset_resolver)
+        self.tabs.addTab(self.preview_page, "預覽")
+        self.output_page = OutputPage()
+        self.tabs.addTab(self.output_page, "輸出")
         self.setCentralWidget(self.tabs)
 
         self.script_page.script_changed.connect(self._on_script)
@@ -48,16 +44,25 @@ class MainWindow(QMainWindow):
 
     def _on_script(self, script):
         self.characters_page.set_script(script, self.script_page.editor.toPlainText())
+        self.preview_page.set_script(script)
+        self.output_page.set_script(script)
         self.statusBar().showMessage("劇情格式正確" if script else "劇情尚未通過檢查")
 
-    def _on_library_changed(self):
-        # 素材庫變動後，重新找角色圖
+    def reset_resolver(self):
         if self._resolver:
             self._resolver.close()
             self._resolver = None
+
+    def _on_library_changed(self):
+        # 素材庫變動後，重新找角色圖
+        self.reset_resolver()
         self.characters_page.refresh_previews()
+        self.preview_page.set_script(self.script_page.script)
 
     def closeEvent(self, e):
+        w = self.output_page.worker
+        if w and w.isRunning():
+            w.wait(60000)
         if self._resolver:
             self._resolver.close()
         self.library_page.close()

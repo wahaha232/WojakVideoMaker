@@ -58,8 +58,20 @@ def srt_time(t: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None] = print) -> Path:
+def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None] = print,
+                 progress: Callable[[int, int], None] | None = None, resolver=None) -> Path:
+    """progress(完成步數, 總步數)：每個字卡、每句台詞各一步，最後 FFmpeg 一步。
+    resolver：素材查找器（背景執行緒要傳自己建立的，SQLite 連線不能跨執行緒）。"""
     out = Path(out_dir)
+    total_steps = sum(1 if s.type == "card" else len(s.lines) for s in script.scenes) + 1
+    step = 0
+
+    def tick():
+        nonlocal step
+        step += 1
+        if progress:
+            progress(step, total_steps)
+
     frames_dir = out / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
     segments: list[Segment] = []
@@ -75,11 +87,12 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
             audio.append(("silence", scene.duration))
             t += scene.duration
             log(f"場景 {i}（字卡）{scene.duration:.1f} 秒")
+            tick()
             continue
         for j, line in enumerate(scene.lines, 1):
             ch = script.characters[line.who]
             sp = tts.speak(line.text, ch.voice)
-            base = compose.render_dialog_line(script, scene, j - 1)
+            base = compose.render_dialog_line(script, scene, j - 1, resolver=resolver)
             line_len = LEAD_IN + sp.duration + LINE_GAP
             # 字幕逐句：每句從自己的開始到下一句開始（最後一句到這行結束）
             sents = sp.sentences
@@ -93,6 +106,7 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
             audio += [("silence", LEAD_IN), ("wav", sp.wav), ("silence", LINE_GAP)]
             log(f"場景 {i} 第 {j} 句（{ch.name}）配音 {sp.duration:.2f} 秒，字幕 {len(sents)} 段")
             t += line_len
+            tick()
 
     # 音訊
     wav_path = out / "audio.wav"
@@ -124,5 +138,6 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError(f"FFmpeg 失敗：{r.stderr.strip()[-800:]}")
+    tick()
     log(f"完成：{mp4}（影片 {t:.2f} 秒，音訊 {audio_len:.2f} 秒）")
     return mp4
