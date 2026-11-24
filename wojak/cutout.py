@@ -1,6 +1,6 @@
 """手動匯入用的去背（rembg）。
 
-第一次使用時 rembg 會下載模型到使用者資料夾的 .u2net（u2net 約 170 MB）。
+第一次使用時 rembg 會下載模型到使用者資料夾的 .rembg/models（u2net 約 176 MB）。
 Wojak 圖多半是白底線稿，先試「白底轉透明」這種快速方法，效果不好再用 rembg。
 """
 from __future__ import annotations

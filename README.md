@@ -45,7 +45,7 @@ py -3.12 -m venv .venv
 ```
 
 - FFmpeg 用 `imageio-ffmpeg` 內附的執行檔，不用另外安裝
-- 第一次用 AI 去背時，rembg 會下載 u2net 模型（約 176 MB）到 `%USERPROFILE%\.u2net`
+- 第一次用 AI 去背時，rembg 會下載 u2net 模型（約 176 MB）到 `%USERPROFILE%\.rembg\models`
 - 配音用 edge-tts（需要網路，不是微軟官方 API，可能失效）
 
 ## 打包
