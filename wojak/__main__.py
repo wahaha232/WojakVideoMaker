@@ -24,7 +24,48 @@ def main(argv: list[str] | None = None) -> int:
     p_render = sub.add_parser("render", help="算出 MP4（含配音、字幕）")
     p_render.add_argument("script")
     p_render.add_argument("-o", "--out", help="輸出資料夾（預設 output/<劇情檔名>）")
+    p_lib = sub.add_parser("library", help="素材庫：stats / search / add")
+    lib_sub = p_lib.add_subparsers(dest="lib_cmd", required=True)
+    lib_sub.add_parser("stats", help="各角色、表情的素材數量")
+    p_search = lib_sub.add_parser("search", help="搜尋素材")
+    p_search.add_argument("keyword", nargs="?", default="")
+    p_search.add_argument("--character")
+    p_search.add_argument("--emotion")
+    p_search.add_argument("--limit", type=int, default=20)
+    p_add = lib_sub.add_parser("add", help="手動匯入圖片")
+    p_add.add_argument("files", nargs="+")
+    p_add.add_argument("--character", required=True)
+    p_add.add_argument("--emotion", default="neutral")
+    p_add.add_argument("--tags", default="")
+    p_add.add_argument("--cutout", default="auto", choices=["auto", "keep", "white", "ai"], help="去背方法")
+    p_ds = sub.add_parser("dataset", help="HF 資料集（只限使用者同意的範圍）：plan / download")
+    p_ds.add_argument("action", choices=["plan", "download"])
     args = ap.parse_args(argv)
+
+    if args.cmd == "library":
+        from .library import Library
+        with Library() as lib:
+            if args.lib_cmd == "stats":
+                rows = lib.stats()
+                for c, e, n in rows:
+                    print(f"{c:<14}{e:<10}{n}")
+                print(f"合計 {lib.count()} 張")
+            elif args.lib_cmd == "search":
+                res = lib.query(args.character, args.emotion, args.keyword, args.limit)
+                for a in res:
+                    print(f"#{a.id:<5}{a.character:<12}{a.emotion:<9}{'透明' if a.has_alpha else '不透明'}  {a.file}  [{a.tags}]")
+                print(f"找到 {len(res)} 張（最多列 {args.limit} 張）")
+            else:
+                for f in args.files:
+                    aid, method = lib.import_image(f, args.character, args.emotion, args.tags, args.cutout)
+                    print(f"已加入 #{aid}（去背：{method}）：{f}")
+        return 0
+    if args.cmd == "dataset":
+        from . import dataset
+        p = dataset.plan()
+        if args.action == "download":
+            dataset.download(p)
+        return 0
 
     try:
         script = load_script(args.script)
@@ -39,6 +80,19 @@ def main(argv: list[str] | None = None) -> int:
     print(f"劇情「{script.title}」：{len(script.characters)} 個角色、{len(script.scenes)} 個場景、{n_lines} 句台詞")
     if args.cmd == "check":
         print("格式正確")
+        from .assets import AssetResolver
+        res = AssetResolver()
+        used = {(ln.who, ln.emotion) for s in script.scenes for ln in s.lines}
+        missing = 0
+        for who, emo in sorted(used):
+            ch = script.characters[who]
+            res.character_image(ch.asset, emo, who)
+            r = res.report[(ch.asset, emo)]
+            mark = "OK" if r.source != "placeholder" and r.exact else ("近似" if r.source != "placeholder" else "缺")
+            missing += r.source == "placeholder"
+            print(f"  [{mark}] {ch.name}（{ch.asset}）{emo}：{r.detail}")
+        res.close()
+        print("素材全部找到" if not missing else f"有 {missing} 個角色表情找不到素材，會用暫用圖")
         return 0
 
     if args.cmd == "render":

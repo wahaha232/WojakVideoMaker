@@ -1,0 +1,191 @@
+"""素材庫：SQLite 索引（檔名、角色、表情、標籤、縮圖）。
+
+素材圖放在 assets/library/（不進 git），索引是 assets/library/library.db，
+縮圖在 assets/library/thumbs/。file 欄位存相對於素材庫根目錄的路徑。
+"""
+from __future__ import annotations
+
+import hashlib
+import shutil
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent / "assets" / "library"
+THUMB_SIZE = 256
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS assets (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    file      TEXT NOT NULL UNIQUE,
+    character TEXT NOT NULL,
+    emotion   TEXT NOT NULL DEFAULT 'neutral',
+    tags      TEXT NOT NULL DEFAULT '',
+    source    TEXT NOT NULL DEFAULT 'manual',
+    width     INTEGER,
+    height    INTEGER,
+    has_alpha INTEGER NOT NULL DEFAULT 0,
+    thumb     TEXT,
+    added_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_assets_character ON assets(character, emotion);
+"""
+
+
+@dataclass
+class Asset:
+    id: int
+    file: str
+    character: str
+    emotion: str
+    tags: str
+    source: str
+    width: int
+    height: int
+    has_alpha: bool
+    thumb: str | None
+
+    def path(self, root: Path = ROOT) -> Path:
+        return root / self.file
+
+
+class Library:
+    def __init__(self, root: str | Path = ROOT):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        (self.root / "thumbs").mkdir(exist_ok=True)
+        self.db = sqlite3.connect(self.root / "library.db")
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+
+    def close(self):
+        self.db.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+    # ---- 新增 ----
+    def _make_thumb(self, src: Path, rel: str) -> tuple[str, int, int, bool]:
+        with Image.open(src) as im:
+            im.load()
+            w, h = im.size
+            has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
+            if has_alpha:  # 真的有透明像素才算
+                a = im.convert("RGBA").getchannel("A")
+                has_alpha = a.getextrema()[0] < 250
+            th = im.convert("RGBA")
+            th.thumbnail((THUMB_SIZE, THUMB_SIZE))
+        name = hashlib.sha1(rel.encode("utf-8")).hexdigest()[:16] + ".png"
+        th.save(self.root / "thumbs" / name)
+        return f"thumbs/{name}", w, h, bool(has_alpha)
+
+    def add(self, file: str | Path, character: str, emotion: str = "neutral",
+            tags: str | list[str] = "", source: str = "manual", copy_into: str | None = None) -> int:
+        """把圖加進索引。file 在素材庫外面時，會複製到 <root>/<copy_into 或 manual>/。回傳 id。"""
+        src = Path(file).resolve()
+        if not src.exists():
+            raise FileNotFoundError(src)
+        if src.suffix.lower() not in IMAGE_EXTS:
+            raise ValueError(f"不支援的圖檔格式：{src.suffix}")
+        try:
+            rel = src.relative_to(self.root.resolve()).as_posix()
+        except ValueError:
+            dest_dir = self.root / (copy_into or "manual")
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / src.name
+            n = 1
+            while dest.exists():
+                dest = dest_dir / f"{src.stem}_{n}{src.suffix}"
+                n += 1
+            shutil.copy2(src, dest)
+            src = dest
+            rel = dest.relative_to(self.root.resolve()).as_posix()
+        thumb, w, h, alpha = self._make_thumb(src, rel)
+        if isinstance(tags, list):
+            tags = " ".join(tags)
+        cur = self.db.execute(
+            """INSERT INTO assets(file, character, emotion, tags, source, width, height, has_alpha, thumb, added_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(file) DO UPDATE SET character=excluded.character, emotion=excluded.emotion,
+                 tags=excluded.tags, source=excluded.source, width=excluded.width, height=excluded.height,
+                 has_alpha=excluded.has_alpha, thumb=excluded.thumb""",
+            (rel, character.lower(), emotion.lower(), tags.lower().strip(), source, w, h, int(alpha), thumb,
+             datetime.now().isoformat(timespec="seconds")))
+        self.db.commit()
+        if cur.lastrowid:
+            return cur.lastrowid
+        return self.db.execute("SELECT id FROM assets WHERE file=?", (rel,)).fetchone()[0]
+
+    def import_image(self, file: str | Path, character: str, emotion: str = "neutral",
+                     tags: str | list[str] = "", cutout_method: str = "auto") -> tuple[int, str]:
+        """手動匯入：去背後存到 <root>/manual/，加入索引。回傳（id, 去背方法）。"""
+        from .cutout import cutout
+        src = Path(file)
+        dest_dir = self.root / "manual"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / (src.stem + ".png")
+        n = 1
+        while dest.exists():
+            dest = dest_dir / f"{src.stem}_{n}.png"
+            n += 1
+        method = cutout(src, dest, cutout_method)
+        return self.add(dest, character, emotion, tags, source=f"manual:{method}"), method
+
+    def remove(self, asset_id: int, delete_file: bool = False) -> None:
+        row = self.db.execute("SELECT file, thumb FROM assets WHERE id=?", (asset_id,)).fetchone()
+        if not row:
+            return
+        self.db.execute("DELETE FROM assets WHERE id=?", (asset_id,))
+        self.db.commit()
+        if row["thumb"]:
+            (self.root / row["thumb"]).unlink(missing_ok=True)
+        if delete_file:
+            (self.root / row["file"]).unlink(missing_ok=True)
+
+    def set_tags(self, asset_id: int, character: str | None = None, emotion: str | None = None,
+                 tags: str | None = None) -> None:
+        for col, val in (("character", character), ("emotion", emotion), ("tags", tags)):
+            if val is not None:
+                self.db.execute(f"UPDATE assets SET {col}=? WHERE id=?", (val.lower().strip(), asset_id))
+        self.db.commit()
+
+    # ---- 查詢 ----
+    @staticmethod
+    def _row(r) -> Asset:
+        return Asset(r["id"], r["file"], r["character"], r["emotion"], r["tags"], r["source"],
+                     r["width"], r["height"], bool(r["has_alpha"]), r["thumb"])
+
+    def get(self, asset_id: int) -> Asset | None:
+        r = self.db.execute("SELECT * FROM assets WHERE id=?", (asset_id,)).fetchone()
+        return self._row(r) if r else None
+
+    def query(self, character: str | None = None, emotion: str | None = None,
+              keyword: str | None = None, limit: int = 200) -> list[Asset]:
+        """依角色、表情、關鍵字（比對檔名、角色、標籤）查詢。關鍵字可用空白分隔多個，全部都要符合。"""
+        sql, args = "SELECT * FROM assets WHERE 1=1", []
+        if character:
+            sql += " AND character=?"
+            args.append(character.lower())
+        if emotion:
+            sql += " AND emotion=?"
+            args.append(emotion.lower())
+        for kw in (keyword or "").lower().split():
+            sql += " AND (file LIKE ? OR character LIKE ? OR tags LIKE ? OR emotion LIKE ?)"
+            args += [f"%{kw}%"] * 4
+        sql += " ORDER BY has_alpha DESC, id LIMIT ?"
+        args.append(limit)
+        return [self._row(r) for r in self.db.execute(sql, args)]
+
+    def stats(self) -> list[tuple[str, str, int]]:
+        return [tuple(r) for r in self.db.execute(
+            "SELECT character, emotion, COUNT(*) FROM assets GROUP BY character, emotion ORDER BY character, emotion")]
+
+    def count(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM assets").fetchone()[0]

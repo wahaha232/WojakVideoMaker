@@ -1,0 +1,167 @@
+"""Hugging Face 資料集 clayshoaf/Wojaks 的部分下載器。
+
+只下載使用者同意的分類（見 PROGRESS.md「使用者同意紀錄」2026-11-23）：
+22 個分類、總量上限 100 MB；超過上限時每個分類平均分配額度（每個分類只下載前幾張）。
+下載前一定先執行 plan() 算出大小；實際下載的檔案清單寫進 assets/library/download_log.json。
+"""
+from __future__ import annotations
+
+import json
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from .library import ROOT, Library
+
+REPO = "clayshoaf/Wojaks"
+API = f"https://huggingface.co/api/datasets/{REPO}/tree/main/"
+RESOLVE = f"https://huggingface.co/datasets/{REPO}/resolve/main/"
+UA = {"User-Agent": "WojakVideoMaker/0.1"}
+
+# 同意的分類 → (角色, 預設表情, 額外標籤)
+APPROVED: dict[str, tuple[str, str, str]] = {
+    "5_Crying_Wojak":    ("wojak", "cry", "crying"),
+    "5_Feels_Good":      ("wojak", "smile", "feels good"),
+    "5_Front_Wojak":     ("wojak", "neutral", "front"),
+    "5_Tired_Wojak":     ("wojak", "sad", "tired"),
+    "5_Withered_Wojak":  ("wojak", "sad", "withered"),
+    "5_Handsome_Wojak":  ("wojak", "smug", "handsome"),
+    "5_Doomer":          ("doomer", "neutral", ""),
+    "5_Doomer_Girl":     ("doomer_girl", "neutral", "girl"),
+    "5_Bloomer":         ("bloomer", "smile", ""),
+    "5_Boomer":          ("boomer", "neutral", ""),
+    "5_Zoomer":          ("zoomer", "neutral", ""),
+    "4_Yes_Chad":        ("chad", "smug", "yes chad"),
+    "5_Grey_Chad":       ("chad", "neutral", "grey"),
+    "5_NPC":             ("npc", "neutral", ""),
+    "5_Soyjak":          ("soyjak", "shock", ""),
+    "5_Smugjak":         ("wojak", "smug", "smugjak"),
+    "5_Brainlet":        ("brainlet", "neutral", ""),
+    "5_Brainiak":        ("brainiak", "neutral", ""),
+    "5_Rage":            ("wojak", "angry", "rage"),
+    "5_Grug":            ("grug", "neutral", ""),
+    "5_Yes_Honey":       ("yes_honey", "smile", "honey"),
+    "5_Trad_Wife":       ("trad_wife", "neutral", "wife"),
+}
+LIMIT_BYTES = 100 * 1024 * 1024
+
+# 檔名關鍵字 → 表情（覆蓋分類的預設表情）
+EMOTION_KEYWORDS = [
+    ("cry", "cry"), ("tear", "cry"), ("sob", "cry"),
+    ("angry", "angry"), ("rage", "angry"), ("mad", "angry"), ("scream", "angry"),
+    ("smug", "smug"), ("smirk", "smug"),
+    ("smile", "smile"), ("happy", "smile"), ("laugh", "smile"), ("feels_good", "smile"),
+    ("sad", "sad"), ("tired", "sad"), ("depress", "sad"),
+    ("shock", "shock"), ("surprise", "shock"), ("gasp", "shock"), ("soy", "shock"),
+]
+
+
+def _get_json(url: str):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+def list_folder(folder: str) -> list[dict]:
+    """列出分類資料夾裡的圖檔（含子資料夾），依路徑排序。"""
+    files, url = [], API + urllib.parse.quote(folder) + "?recursive=true"
+    while url:
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            files += json.load(r)
+            link = r.headers.get("Link", "")
+        url = None
+        for part in link.split(","):  # 分頁
+            if 'rel="next"' in part:
+                url = part[part.find("<") + 1: part.find(">")]
+    imgs = [f for f in files if f.get("type") == "file"
+            and Path(f["path"]).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif")]
+    return sorted(imgs, key=lambda f: f["path"])
+
+
+def plan(limit: int = LIMIT_BYTES, log=print) -> dict:
+    """算出每個分類的總大小，超過上限時平均分配額度，回傳下載計畫。"""
+    folders = {}
+    for folder in APPROVED:
+        folders[folder] = list_folder(folder)
+        total = sum(f["size"] for f in folders[folder])
+        log(f"{folder}: {len(folders[folder])} 張，{total / 1048576:.1f} MB")
+    grand = sum(f["size"] for fs in folders.values() for f in fs)
+    log(f"全部：{sum(len(v) for v in folders.values())} 張，{grand / 1048576:.1f} MB（上限 {limit / 1048576:.0f} MB）")
+
+    chosen: dict[str, list[dict]] = {}
+    if grand <= limit:
+        chosen = folders
+    else:
+        # 平均分配：小分類用不完的額度再分給其他分類
+        remaining, budget_left = dict(folders), limit
+        chosen = {k: [] for k in folders}
+        while remaining:
+            share = budget_left / len(remaining)
+            small = {k: v for k, v in remaining.items() if sum(f["size"] for f in v) <= share}
+            if not small:
+                for k, v in remaining.items():
+                    used = 0
+                    for f in v:
+                        if used + f["size"] > share:
+                            break
+                        chosen[k].append(f)
+                        used += f["size"]
+                break
+            for k, v in small.items():
+                chosen[k] = v
+                budget_left -= sum(f["size"] for f in v)
+                del remaining[k]
+    total = sum(f["size"] for fs in chosen.values() for f in fs)
+    log(f"計畫下載：{sum(len(v) for v in chosen.values())} 張，{total / 1048576:.1f} MB")
+    return {"limit": limit, "total": total, "folders": {k: [{"path": f["path"], "size": f["size"]} for f in v]
+                                                         for k, v in chosen.items()}}
+
+
+def guess_emotion(path: str, default: str) -> str:
+    name = Path(path).stem.lower()
+    for kw, emo in EMOTION_KEYWORDS:
+        if kw in name:
+            return emo
+    return default
+
+
+def download(the_plan: dict, root: Path = ROOT, log=print) -> dict:
+    """依計畫下載並加入素材庫索引。已存在的檔案跳過。"""
+    dest_root = root / "hf"
+    done, skipped, failed, total = [], 0, [], 0
+    with Library(root) as lib:
+        for folder, files in the_plan["folders"].items():
+            character, emo, tag = APPROVED[folder]
+            for f in files:
+                dest = dest_root / f["path"]
+                if not (dest.exists() and dest.stat().st_size == f["size"]):
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    url = RESOLVE + urllib.parse.quote(f["path"])
+                    try:
+                        req = urllib.request.Request(url, headers=UA)
+                        with urllib.request.urlopen(req, timeout=120) as r:
+                            data = r.read()
+                        dest.write_bytes(data)
+                    except Exception as e:
+                        failed.append({"path": f["path"], "error": str(e)})
+                        log(f"失敗：{f['path']}（{e}）")
+                        continue
+                    time.sleep(0.05)
+                else:
+                    skipped += 1
+                try:
+                    tags = f"{folder.split('_', 1)[1].lower().replace('_', ' ')} {tag} hf".strip()
+                    lib.add(dest, character, guess_emotion(f["path"], emo), tags, source="hf:" + REPO)
+                except Exception as e:
+                    failed.append({"path": f["path"], "error": f"索引失敗：{e}"})
+                    continue
+                done.append(f["path"])
+                total += f["size"]
+            log(f"{folder}: 完成 {len(files)} 張")
+    result = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "downloaded": len(done), "bytes": total,
+              "skipped_existing": skipped, "failed": failed, "files": done}
+    (root / "download_log.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    log(f"完成：{len(done)} 張，{total / 1048576:.1f} MB，失敗 {len(failed)} 張")
+    return result

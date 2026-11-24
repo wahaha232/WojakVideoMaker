@@ -136,7 +136,18 @@ def _draw_bubble(img: Image.Image, text: str, name: str, anchor_x: int, anchor_y
         d.text((bx + pad_x, by + pad_y + 50 + i * lh), ln, font=fnt, fill=(20, 20, 20))
 
 
-def render_dialog_line(script: Script, scene: Scene, line_index: int, size=SIZE) -> Image.Image:
+_default_resolver = None
+
+
+def get_resolver():
+    global _default_resolver
+    if _default_resolver is None:
+        from .assets import AssetResolver
+        _default_resolver = AssetResolver()
+    return _default_resolver
+
+
+def render_dialog_line(script: Script, scene: Scene, line_index: int, size=SIZE, resolver=None) -> Image.Image:
     """dialog 場景的第 line_index 句畫面。每個角色顯示自己最近一次說話時的表情。"""
     w, h = size
     img = placeholder.draw_background(scene.background, size).convert("RGBA")
@@ -149,10 +160,11 @@ def render_dialog_line(script: Script, scene: Scene, line_index: int, size=SIZE)
     for ln in scene.lines[: line_index + 1]:
         emotions[ln.who] = ln.emotion
 
+    resolver = resolver or get_resolver()
     bubble_anchor = None
     for who, cx in zip(speakers, centers):
         ch = script.characters[who]
-        art = placeholder.character_image(ch.asset, emotions[who], CACHE_DIR)
+        art = resolver.character_image(ch.asset, emotions[who], who)
         talking = who == current.who
         scale = 0.95 if talking else 0.78
         if len(speakers) >= 3:
