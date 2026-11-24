@@ -1,0 +1,54 @@
+import unittest
+from pathlib import Path
+
+from wojak.compose import font, wrap_text
+from wojak.script import ScriptError, load_script, load_script_text
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class ScriptTests(unittest.TestCase):
+    def test_example_loads(self):
+        s = load_script(ROOT / "examples" / "第一天上班.yaml")
+        self.assertEqual(s.title, "第一天上班")
+        self.assertEqual(len(s.scenes), 4)
+        self.assertEqual(s.characters["boss"].asset, "chad")
+        self.assertEqual(s.scenes[1].lines[0].emotion, "smile")
+
+    def test_reports_all_errors(self):
+        text = """
+title: 測試
+characters:
+  a: { voice: x }
+scenes:
+  - type: movie
+  - type: dialog
+    lines:
+      - { who: b, emotion: happy, text: 你好 }
+      - { who: a }
+  - type: card
+    duration: 99
+"""
+        with self.assertRaises(ScriptError) as cm:
+            load_script_text(text)
+        msg = "\n".join(cm.exception.errors)
+        self.assertIn("缺少 asset", msg)
+        self.assertIn("type 必須是", msg)
+        self.assertIn("「b」不在 characters", msg)
+        self.assertIn("表情「happy」不支援", msg)
+        self.assertIn("缺少 text（台詞）", msg)
+        self.assertIn("card）缺少 text", msg)
+
+    def test_yaml_syntax_error_has_position(self):
+        with self.assertRaises(ScriptError) as cm:
+            load_script_text("title: x\nscenes: [\n")
+        self.assertIn("YAML 語法錯誤", cm.exception.errors[0])
+
+    def test_wrap_keeps_punctuation(self):
+        f = font(58)
+        lines = wrap_text("我已經不記得週末長什麼樣子了。", f, int(f.getlength("我已經不記得週末長什麼樣子了")))
+        self.assertEqual(lines, ["我已經不記得週末長什麼樣子了。"])
+
+
+if __name__ == "__main__":
+    unittest.main()

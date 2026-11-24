@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+output/
+assets/library/
+assets/cache/
+tmp/

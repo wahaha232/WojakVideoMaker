@@ -1,0 +1,25 @@
+# 範例劇情（假設資料）
+title: 第一天上班
+characters:
+  doomer: { asset: doomer, voice: zh-TW-YunJheNeural, name: 新人 }
+  boss:   { asset: chad,   voice: zh-TW-HsiaoChenNeural, name: 主管 }
+  senior: { asset: boomer, voice: zh-TW-HsiaoYuNeural, name: 老鳥 }
+scenes:
+  - type: card
+    text: 星期一早上 8:59
+    subtext: 第一天上班
+  - type: dialog
+    background: office
+    lines:
+      - { who: boss,   emotion: smile, text: 歡迎加入我們的大家庭！ }
+      - { who: doomer, emotion: sad,   text: 我只是來領薪水的…… }
+      - { who: boss,   emotion: smug,  text: 我們這裡不加班，只是大家都自願留下來而已。 }
+      - { who: doomer, emotion: cry,   text: 那我可以不自願嗎？ }
+  - type: card
+    text: 三個月後
+  - type: dialog
+    background: home
+    lines:
+      - { who: senior, emotion: neutral, text: 年輕人，習慣了嗎？ }
+      - { who: doomer, emotion: shock,   text: 我已經不記得週末長什麼樣子了。 }
+      - { who: senior, emotion: angry,   text: 我們那個年代連週末這個詞都沒有！ }
