@@ -48,7 +48,40 @@ def step2():
                     s.characters["doomer"].name if s else None))
     # 試聽（真的呼叫 edge-tts）
     p.preview_voice(1)
-    QTimer.singleShot(8000, step3)
+    w.tabs.setCurrentIndex(2)
+    QTimer.singleShot(300, step_lib)
+
+
+def step_lib():
+    lp = w.library_page
+    lp.keyword.setText("chad")
+    lp.search()
+    n_chad = lp.grid.count()
+    results.append(("素材搜尋 chad", n_chad > 0, n_chad))
+    lp.keyword.setText("")
+    lp.emotion.setCurrentIndex(lp.emotion.findData("cry"))
+    n_cry = lp.grid.count()
+    ok = n_cry > 0 and all(lp.lib.get(lp.grid.item(i).data(0x0100)).emotion == "cry" for i in range(n_cry))
+    results.append(("表情篩選 cry", ok, n_cry))
+    lp.grid.setCurrentRow(0)
+    w.grab().save(str(out / "4_library.png"))
+    # 匯入測試圖（白底），確認搜得到，再移除
+    src = ROOT / "tmp" / "cut" / "white_bg.jpg"
+    res = lp.import_files([str(src)], "smoketest", "smile", "gui smoke", "white")
+    lp.emotion.setCurrentIndex(0)
+    lp.keyword.setText("smoketest")
+    lp.search()
+    found = lp.grid.count()
+    lp.grid.setCurrentRow(0)
+    w.grab().save(str(out / "5_library_import.png"))
+    a = lp.selected()
+    results.append(("匯入＋去背", found == 1 and a is not None and a.has_alpha, res))
+    lp.lib.remove(a.id, delete_file=True)
+    lp.search()
+    results.append(("移除", lp.grid.count() == 0 and not a.path(lp.lib.root).exists(), lp.grid.count()))
+    lp.keyword.setText("")
+    lp.search()
+    QTimer.singleShot(7000, step3)
 
 
 def step3():

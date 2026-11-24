@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS assets (
     height    INTEGER,
     has_alpha INTEGER NOT NULL DEFAULT 0,
     thumb     TEXT,
-    added_at  TEXT NOT NULL
+    added_at  TEXT NOT NULL,
+    hidden    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_assets_character ON assets(character, emotion);
 """
@@ -48,6 +49,7 @@ class Asset:
     height: int
     has_alpha: bool
     thumb: str | None
+    hidden: bool = False
 
     def path(self, root: Path = ROOT) -> Path:
         return root / self.file
@@ -61,6 +63,10 @@ class Library:
         self.db = sqlite3.connect(self.root / "library.db")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(assets)")}
+        if "hidden" not in cols:  # 舊版資料庫升級
+            self.db.execute("ALTER TABLE assets ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+            self.db.commit()
 
     def close(self):
         self.db.close()
@@ -149,6 +155,10 @@ class Library:
         if delete_file:
             (self.root / row["file"]).unlink(missing_ok=True)
 
+    def set_hidden(self, asset_id: int, hidden: bool) -> None:
+        self.db.execute("UPDATE assets SET hidden=? WHERE id=?", (int(hidden), asset_id))
+        self.db.commit()
+
     def set_tags(self, asset_id: int, character: str | None = None, emotion: str | None = None,
                  tags: str | None = None) -> None:
         for col, val in (("character", character), ("emotion", emotion), ("tags", tags)):
@@ -160,16 +170,19 @@ class Library:
     @staticmethod
     def _row(r) -> Asset:
         return Asset(r["id"], r["file"], r["character"], r["emotion"], r["tags"], r["source"],
-                     r["width"], r["height"], bool(r["has_alpha"]), r["thumb"])
+                     r["width"], r["height"], bool(r["has_alpha"]), r["thumb"], bool(r["hidden"]))
 
     def get(self, asset_id: int) -> Asset | None:
         r = self.db.execute("SELECT * FROM assets WHERE id=?", (asset_id,)).fetchone()
         return self._row(r) if r else None
 
     def query(self, character: str | None = None, emotion: str | None = None,
-              keyword: str | None = None, limit: int = 200) -> list[Asset]:
-        """依角色、表情、關鍵字（比對檔名、角色、標籤）查詢。關鍵字可用空白分隔多個，全部都要符合。"""
+              keyword: str | None = None, limit: int = 200, include_hidden: bool = False) -> list[Asset]:
+        """依角色、表情、關鍵字（比對檔名、角色、標籤）查詢。關鍵字可用空白分隔多個，全部都要符合。
+        隱藏的素材預設不列出（算圖自動挑圖時也不會用到）。"""
         sql, args = "SELECT * FROM assets WHERE 1=1", []
+        if not include_hidden:
+            sql += " AND hidden=0"
         if character:
             sql += " AND character=?"
             args.append(character.lower())

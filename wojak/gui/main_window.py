@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QTabWidget
 from .. import __version__
 from ..assets import AssetResolver
 from .characters_page import CharactersPage
+from .library_page import LibraryPage
 from .script_page import EXAMPLES, ScriptPage
 
 
@@ -29,13 +30,15 @@ class MainWindow(QMainWindow):
         self.characters_page = CharactersPage(self.resolver)
         self.tabs.addTab(self.script_page, "劇情")
         self.tabs.addTab(self.characters_page, "角色設定")
-        self.tabs.addTab(_todo("素材庫頁：排程 D6（12/1）"), "素材庫")
+        self.library_page = LibraryPage()
+        self.tabs.addTab(self.library_page, "素材庫")
         self.tabs.addTab(_todo("預覽頁：排程 D7（12/2）"), "預覽")
         self.tabs.addTab(_todo("輸出頁：排程 D7（12/2）"), "輸出")
         self.setCentralWidget(self.tabs)
 
         self.script_page.script_changed.connect(self._on_script)
         self.characters_page.apply_requested.connect(self.script_page.set_text)
+        self.library_page.library_changed.connect(self._on_library_changed)
         self.statusBar().showMessage("就緒")
 
     def resolver(self) -> AssetResolver:
@@ -47,9 +50,17 @@ class MainWindow(QMainWindow):
         self.characters_page.set_script(script, self.script_page.editor.toPlainText())
         self.statusBar().showMessage("劇情格式正確" if script else "劇情尚未通過檢查")
 
+    def _on_library_changed(self):
+        # 素材庫變動後，重新找角色圖
+        if self._resolver:
+            self._resolver.close()
+            self._resolver = None
+        self.characters_page.refresh_previews()
+
     def closeEvent(self, e):
         if self._resolver:
             self._resolver.close()
+        self.library_page.close()
         super().closeEvent(e)
 
 

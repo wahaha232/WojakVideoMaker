@@ -52,6 +52,14 @@ class LibraryTests(unittest.TestCase):
         self.assertIsNone(self.lib.get(a))
         self.assertFalse(path.exists())
 
+    def test_hidden_excluded(self):
+        a = self.lib.add(self.src / "chad.jpg", "chad")
+        b = self.lib.add(self.src / "chad.jpg", "chad")
+        self.lib.set_hidden(a, True)
+        self.assertEqual([x.id for x in self.lib.query(character="chad")], [b])
+        self.assertEqual(len(self.lib.query(character="chad", include_hidden=True)), 2)
+        self.assertTrue(self.lib.get(a).hidden)
+
     def test_guess_emotion(self):
         self.assertEqual(guess_emotion("5_Rage/angry_guy.png", "neutral"), "angry")
         self.assertEqual(guess_emotion("5_Doomer/doomer01.png", "neutral"), "neutral")
