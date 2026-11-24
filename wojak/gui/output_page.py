@@ -1,17 +1,20 @@
 """輸出頁：在背景執行緒算出 MP4，顯示進度條和紀錄。"""
 from __future__ import annotations
 
+from .. import paths
+
 import os
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QProgressBar,
-                               QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+                               QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from ..script import Script
 
-OUTPUT_ROOT = Path(__file__).resolve().parent.parent.parent / "output"
+OUTPUT_ROOT = paths.OUTPUT_DIR
 
 
 def safe_name(title: str) -> str:
@@ -65,6 +68,15 @@ class OutputPage(QWidget):
         self.status = QLabel("請先在「劇情」頁輸入正確的劇情")
         self.logbox = QPlainTextEdit()
         self.logbox.setReadOnly(True)
+        self.thumb = QLabel("（算完後顯示縮圖）")
+        self.thumb.setAlignment(Qt.AlignCenter)
+        self.thumb.setFixedSize(480, 270)
+        self.thumb.setStyleSheet("background: #1e1e1e;")
+        self.upload = QPlainTextEdit()
+        self.upload.setReadOnly(True)
+        self.upload.setPlaceholderText("算完後顯示上傳用的標題、說明、標籤")
+        btn_copy = QPushButton("複製上傳文字")
+        btn_copy.clicked.connect(lambda: QApplication.clipboard().setText(self.upload.toPlainText()))
 
         row = QHBoxLayout()
         row.addWidget(QLabel("輸出資料夾："))
@@ -78,7 +90,14 @@ class OutputPage(QWidget):
         lay.addLayout(row)
         lay.addLayout(row2)
         lay.addWidget(self.status)
-        lay.addWidget(self.logbox, 1)
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.logbox, 1)
+        side = QVBoxLayout()
+        side.addWidget(self.thumb)
+        side.addWidget(self.upload, 1)
+        side.addWidget(btn_copy)
+        bottom.addLayout(side)
+        lay.addLayout(bottom, 1)
         self.set_script(None)
 
     def set_script(self, script: Script | None):
@@ -122,6 +141,12 @@ class OutputPage(QWidget):
         self.status.setText(f"<span style='color:#27ae60'>完成</span>：{mp4}")
         self.btn_render.setEnabled(self.script is not None)
         self.btn_open.setEnabled(True)
+        folder = Path(mp4).parent
+        if (folder / "thumbnail.jpg").exists():
+            self.thumb.setPixmap(QPixmap(str(folder / "thumbnail.jpg")).scaled(
+                480, 270, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        if (folder / "upload_info.txt").exists():
+            self.upload.setPlainText((folder / "upload_info.txt").read_text(encoding="utf-8"))
         self.render_done.emit(mp4)
 
     def _on_failed(self, err: str):

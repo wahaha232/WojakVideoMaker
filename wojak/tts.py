@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from . import paths
+
 import asyncio
 import hashlib
 import json
@@ -19,7 +21,7 @@ import imageio_ffmpeg
 
 SAMPLE_RATE = 24000
 RETRIES = 3
-CACHE_DIR = Path(__file__).resolve().parent.parent / "assets" / "cache" / "tts"
+CACHE_DIR = paths.CACHE_DIR / "tts"
 
 
 @dataclass

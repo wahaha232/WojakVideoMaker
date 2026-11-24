@@ -1,16 +1,20 @@
 """劇情頁：貼上／開啟 YAML、檢查格式、顯示場景列表。"""
 from __future__ import annotations
 
+from .. import paths
+
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPlainTextEdit,
-                               QPushButton, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QListWidget,
+                               QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTreeWidget, QTreeWidgetItem,
+                               QVBoxLayout, QWidget)
 
+from ..prompt import build_prompt, extract_yaml
 from ..script import Script, ScriptError, load_script_text
 
-EXAMPLES = Path(__file__).resolve().parent.parent.parent / "examples"
+EXAMPLES = paths.EXAMPLES_DIR
 
 
 class ScriptPage(QWidget):
@@ -35,8 +39,14 @@ class ScriptPage(QWidget):
         btn_save_as.clicked.connect(self.save_as)
         btn_check = QPushButton("檢查格式")
         btn_check.clicked.connect(self.check)
+        btn_prompt = QPushButton("複製提示詞範本…")
+        btn_prompt.setToolTip("複製後貼到 ChatGPT / Gemini，它會照格式寫出劇情")
+        btn_prompt.clicked.connect(self.copy_prompt)
+        btn_paste = QPushButton("從剪貼簿貼上")
+        btn_paste.setToolTip("貼上 ChatGPT / Gemini 的回覆，會自動取出 YAML 區塊")
+        btn_paste.clicked.connect(self.paste_clipboard)
         top = QHBoxLayout()
-        for b in (btn_open, btn_save, btn_save_as, btn_check):
+        for b in (btn_prompt, btn_paste, btn_open, btn_save, btn_save_as, btn_check):
             top.addWidget(b)
         top.addStretch()
         self.file_label = QLabel("（未存檔）")
@@ -92,6 +102,25 @@ class ScriptPage(QWidget):
         if f:
             self.path = Path(f)
             self.save()
+
+    def copy_prompt(self, topic: str | None = None) -> str | None:
+        if topic is None:
+            topic, ok = QInputDialog.getText(self, "劇情提示詞", "影片主題（例如：第一次去健身房）：")
+            if not ok:
+                return None
+        from ..library import Library
+        with Library() as lib:
+            assets = [r[0] for r in lib.db.execute(
+                "SELECT character FROM assets WHERE hidden=0 GROUP BY character ORDER BY COUNT(*) DESC")]
+        text = build_prompt(topic, assets=assets or None)
+        QApplication.clipboard().setText(text)
+        self.status.setText("提示詞已複製，貼到 ChatGPT / Gemini 後，把回覆複製回來按「從剪貼簿貼上」")
+        return text
+
+    def paste_clipboard(self):
+        text = QApplication.clipboard().text()
+        if text.strip():
+            self.set_text(extract_yaml(text))
 
     def set_text(self, text: str) -> None:
         self.editor.setPlainText(text)

@@ -140,6 +140,9 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError(f"FFmpeg 失敗：{r.stderr.strip()[-800:]}")
+    from .publish import write_upload_info
+    thumb, info = write_upload_info(script, out, resolver)
+    log(f"縮圖：{thumb}　上傳文字：{info}")
     tick()
     log(f"完成：{mp4}（影片 {t:.2f} 秒，音訊 {audio_len:.2f} 秒）")
     return mp4

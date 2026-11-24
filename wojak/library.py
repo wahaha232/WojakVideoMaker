@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from . import paths
+
 import hashlib
 import shutil
 import sqlite3
@@ -14,7 +16,7 @@ from pathlib import Path
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parent.parent / "assets" / "library"
+ROOT = paths.LIBRARY_DIR
 THUMB_SIZE = 256
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 

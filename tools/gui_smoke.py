@@ -25,6 +25,12 @@ results = []
 def step1():
     w.grab().save(str(out / "1_script_ok.png"))
     results.append(("劇情頁正確", w.script_page.script is not None, w.script_page.scenes.topLevelItemCount()))
+    txt = w.script_page.copy_prompt("第一次去健身房")
+    results.append(("複製提示詞", "健身房" in QApplication.clipboard().text() and "asset" in txt, len(txt)))
+    keep = w.script_page.editor.toPlainText()
+    QApplication.clipboard().setText("好的，以下是劇本：\n```yaml\n" + keep + "```\n希望你喜歡！")
+    w.script_page.paste_clipboard()
+    results.append(("從剪貼簿貼上（含說明文字）", w.script_page.script is not None, w.script_page.status.text()[-30:]))
     # 故意改壞
     w.script_page.set_text(w.script_page.editor.toPlainText().replace("who: boss", "who: nobody", 1))
     w.grab().save(str(out / "2_script_error.png"))
@@ -121,6 +127,8 @@ def wait_output(n):
     info = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", mp4 or "none"], capture_output=True, text=True,
                           encoding="utf-8", errors="replace").stderr if mp4 else ""
     dur = [ln.strip() for ln in info.splitlines() if "Duration" in ln]
+    results.append(("縮圖＋上傳文字", op.thumb.pixmap() is not None and not op.thumb.pixmap().isNull()
+                    and "【標籤】" in op.upload.toPlainText(), op.upload.toPlainText()[:20]))
     results.append(("輸出 MP4", bool(mp4) and Path(mp4).exists() and op.bar.value() == op.bar.maximum(),
                     (mp4, dur[:1], f"進度 {op.bar.value()}/{op.bar.maximum()}")))
     finish()

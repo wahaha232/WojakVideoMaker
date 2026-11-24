@@ -44,6 +44,16 @@ scenes:
                              "scenes:\n  - {type: dialog, lines: [{who: a, emotion: Happy, text: 嗨}]}\n")
         self.assertEqual(s.scenes[0].lines[0].emotion, "smile")
 
+    def test_voice_note_stripped(self):
+        s = load_script_text("title: t\ncharacters: {a: {asset: x, voice: zh-TW-HsiaoYuNeural（女）}}\n"
+                             "scenes:\n  - {type: card, text: 嗨}\n")
+        self.assertEqual(s.characters["a"].voice, "zh-TW-HsiaoYuNeural")
+
+    def test_prompt_extract(self):
+        from wojak.prompt import build_prompt, extract_yaml
+        self.assertIn("健身房", build_prompt("健身房"))
+        self.assertEqual(extract_yaml("好的\n```yaml\ntitle: x\n```\n"), "title: x\n")
+
     def test_yaml_syntax_error_has_position(self):
         with self.assertRaises(ScriptError) as cm:
             load_script_text("title: x\nscenes: [\n")

@@ -23,6 +23,7 @@ scenes:                     # 場景列表（必填，至少一個）
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -127,7 +128,8 @@ def parse_script(data) -> Script:
                 errors.append(f"{where} 的 voice 必須是文字")
                 voice = DEFAULT_VOICE
             name = c.get("name", key)
-            characters[str(key)] = Character(str(key), str(c["asset"]).strip(), str(voice).strip(),
+            voice = re.sub(r"\s*[（(].*$", "", str(voice)).strip()  # 去掉提示詞範本裡的「（女）」說明
+            characters[str(key)] = Character(str(key), str(c["asset"]).strip(), voice,
                                              str(name).strip() if _is_text(name) else str(key))
 
     scenes: list[Scene] = []

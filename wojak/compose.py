@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from . import paths
+
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -21,7 +23,7 @@ FONT_CANDIDATES = [
     r"C:\Windows\Fonts\NotoSansTC-VF.ttf",
 ]
 NO_LINE_START = set("，。！？、；：」』）】…—,.!?;:)]")
-CACHE_DIR =Path(__file__).resolve().parent.parent / "assets" / "cache" / "placeholder"
+CACHE_DIR = paths.CACHE_DIR / "placeholder"
 
 
 @lru_cache(maxsize=32)

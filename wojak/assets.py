@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+from . import paths
+
 import hashlib
 from dataclasses import dataclass
 from functools import lru_cache
@@ -21,7 +23,7 @@ from . import placeholder
 from .library import ROOT, Asset, Library
 
 BOX = (600, 700)  # 角色圖統一大小（和暫用圖一樣），角色底部對齊
-CACHE_DIR = Path(__file__).resolve().parent.parent / "assets" / "cache" / "placeholder"
+CACHE_DIR = paths.CACHE_DIR / "placeholder"
 
 
 @dataclass
