@@ -43,6 +43,10 @@
   - `5_unsorted`
 - 存放位置：`D:\Claude\WojakVideoMaker\assets\library\`，並加進 .gitignore，不放進 git。
 
+**實際下載（2026-11-24）**：22 個分類總共 6,448 張、1,378.6 MB，超過上限，所以每個分類平均約 4.4 MB，
+合計 **512 張、96.7 MB**，失敗 0 張。每張的路徑記錄在 `assets/library/download_log.json`。
+另外：rembg 第一次執行時自動下載 u2net 模型 176 MB 到 `%USERPROFILE%\.rembg\models`（工具本身的模型，不是資料集）。
+
 ## 每日紀錄
 
 <!-- 每天新增一段：日期、起始用量%、結束用量%、今天用了多少%、完成項目、未完成項目、問題 -->
