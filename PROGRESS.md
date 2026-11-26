@@ -9,6 +9,7 @@
 - 下一個要做：**D10（實際測試 exe、修正、結案報告）**，要先等使用者回覆下面「待使用者處理」再做
 - 已完成：規劃、排程、**D1～D9 全部**（11/24 一天內完成）、README
 - 下次排程觸發時，如果使用者還沒回覆：不要寫新功能，只重跑全部測試（單元、gui_smoke、gui_flow_test、exe --selftest）確認沒壞，然後回報
+- 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 會開介面並卡住（提示詞文件的指令少了參數）。
 
 ## Kilo 工作清單
 
@@ -91,3 +92,16 @@
   - gui_flow_test 7 項：通過（算出 7.97 秒 MP4，1920x1080 30fps H.264＋AAC，影格比對平均差異 1.42）
   - exe `--selftest`：通過（算出 32.08 秒 MP4，影音等長，rembg 可載入）
 - 程式沒有修改。未完成：D10（仍等使用者回覆）
+
+### 2026-11-26（四）
+
+- 執行者：Kilo；時段 13:05～13:10
+- 使用者仍未回覆「待使用者處理」7 項，也沒有 Kilo 工作清單，依規則不寫新功能，只跑回歸測試
+- 測試結果（全部通過）：
+  - 單元測試 13 個：通過（0.779 秒）
+  - gui_smoke 16 項：通過（真的配音、算出 32.08 秒 MP4，進度 10/10）
+  - gui_flow_test 7 項：通過（算出 7.97 秒 MP4，1920x1080 30fps H.264＋AAC，影格比對平均差異 1.42）
+  - exe `--selftest`：通過（Exit Code 0，算出 32.08 秒 MP4，1,026,018 bytes，影音等長，rembg 可載入）
+- 程式沒有修改；測試前後 git 工作區乾淨，測試產物都在 `tmp/`、`assets/cache/`
+- 問題：提示詞文件的 exe 測試指令少了輸出資料夾參數，照抄會開介面卡住（見「目前狀態」的正確指令）
+- 未完成：D10（仍等使用者回覆）
