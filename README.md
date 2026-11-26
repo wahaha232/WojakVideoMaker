@@ -13,10 +13,10 @@
 或執行打包版 `dist\WojakVideoMaker\WojakVideoMaker.exe`。
 
 1. **劇情**：按「複製提示詞範本…」輸入主題 → 貼到 ChatGPT / Gemini → 複製它的回覆 → 按「從剪貼簿貼上」（會自動取出 YAML 區塊並檢查格式）
-2. **角色設定**：每個角色的素材、聲音，可以預覽圖、試聽；素材可以填 `#編號` 固定用素材庫的某一張；改完按「套用到劇情」
-3. **素材庫**：搜尋、篩選、匯入圖片（自動去背）、改角色／表情／標籤、隱藏（隱藏的不會被自動挑選）
+2. **角色設定**：每個角色的素材、聲音，可以預覽圖、試聽；素材可以填 `#編號` 固定用素材庫的某一張，沒填時優先用素材庫設定的「角色預設圖」；改完按「套用到劇情」
+3. **素材庫**：搜尋、篩選、匯入圖片（自動去背）、改角色／表情／標籤、設為角色預設圖、隱藏（隱藏的不會被自動挑選）
 4. **預覽**：逐句看畫面，素材庫改過後按「全部重新產生」
-5. **輸出**：開始算圖（需要網路產生配音），完成後顯示縮圖和上傳文字
+5. **輸出**：開始算圖（需要網路產生配音）；「燒入底部字幕」預設關閉（對話框已顯示台詞，SRT 仍會輸出），完成後顯示縮圖和上傳文字
 
 ### 命令列
 
@@ -37,6 +37,12 @@
 - 表情：neutral、smile、cry、angry、smug、sad、shock（常見英文同義詞會自動轉換，例如 happy→smile、tired→sad）
 - 背景：office、home、street、night、default，或圖檔路徑
 
+## 配音與字幕
+
+- **男聲備援**：`zh-TW-YunJheNeural` 失敗 3 次會自動改用 `zh-CN-YunxiNeural`，輸出頁紀錄會寫出哪幾句用了備援；其他聲音行為不變。
+- **底部字幕**：預設不燒進畫面（對話框已經顯示台詞），可在輸出頁勾選「燒入底部字幕」，設定會記住；`subtitles.srt` 一律輸出。
+- 字卡場景維持原本的大字顯示；表情可在素材庫頁手動修改。
+
 ## 安裝（開發）
 
 ```powershell
@@ -54,7 +60,7 @@ py -3.12 -m venv .venv
 powershell -ExecutionPolicy Bypass -File tools\build_exe.ps1
 ```
 
-輸出在 `dist\WojakVideoMaker`（約 500 MB，onedir）。素材庫、快取、輸出放在 exe 旁邊的 `assets`、`output`；
+輸出在 `dist\WojakVideoMaker`（約 491 MB，onedir）。素材庫、快取、輸出放在 exe 旁邊的 `assets`、`output`；
 設定環境變數 `WOJAK_HOME` 可以指定其他位置（例如共用開發用的素材庫）。
 
 ## 測試
@@ -63,6 +69,8 @@ powershell -ExecutionPolicy Bypass -File tools\build_exe.ps1
 .\.venv\Scripts\python -m unittest discover -s tests -t .     # 單元測試
 .\.venv\Scripts\python tools\gui_smoke.py                      # 介面冒煙測試（會真的配音、算圖）
 .\.venv\Scripts\python tools\gui_flow_test.py                  # 完整流程整合測試
+$env:WOJAK_HOME="D:\Claude\WojakVideoMaker"                    # 打包版自我測試（要指定輸出資料夾）
+.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"
 ```
 
 ## 資料夾
