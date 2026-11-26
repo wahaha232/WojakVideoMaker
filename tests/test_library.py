@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from wojak.assets import find_asset
 from wojak.dataset import guess_emotion
 from wojak.library import Library
 
@@ -59,6 +60,25 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual([x.id for x in self.lib.query(character="chad")], [b])
         self.assertEqual(len(self.lib.query(character="chad", include_hidden=True)), 2)
         self.assertTrue(self.lib.get(a).hidden)
+
+    def test_character_default(self):
+        a = self.lib.add(self.src / "doomer_cry.png", "doomer", "cry")
+        b = self.lib.add(self.src / "chad.jpg", "doomer", "smug")
+        self.lib.set_character_default("Doomer", b)
+        self.assertEqual(self.lib.character_default("doomer").id, b)
+        # 劇情指定 #編號 時，優先於角色預設圖
+        got, exact = find_asset(self.lib, f"#{a}", "cry", "doomer")
+        self.assertEqual((got.id, exact), (a, True))
+        # 沒指定時用預設圖（即使表情不同）
+        got, exact = find_asset(self.lib, "doomer", "cry", "doomer")
+        self.assertEqual(got.id, b)
+        self.assertFalse(exact)
+        # 隱藏或移除預設圖後，不再使用
+        self.lib.set_hidden(b, True)
+        self.assertIsNone(self.lib.character_default("doomer"))
+        self.lib.set_hidden(b, False)
+        self.lib.remove(b)
+        self.assertIsNone(self.lib.character_default("doomer"))
 
     def test_guess_emotion(self):
         self.assertEqual(guess_emotion("5_Rage/angry_guy.png", "neutral"), "angry")

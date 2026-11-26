@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS assets (
     hidden    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_assets_character ON assets(character, emotion);
+CREATE TABLE IF NOT EXISTS character_defaults (
+    character TEXT PRIMARY KEY,
+    asset_id  INTEGER NOT NULL
+);
 """
 
 
@@ -150,6 +154,7 @@ class Library:
         row = self.db.execute("SELECT file, thumb FROM assets WHERE id=?", (asset_id,)).fetchone()
         if not row:
             return
+        self.db.execute("DELETE FROM character_defaults WHERE asset_id=?", (asset_id,))
         self.db.execute("DELETE FROM assets WHERE id=?", (asset_id,))
         self.db.commit()
         if row["thumb"]:
@@ -160,6 +165,24 @@ class Library:
     def set_hidden(self, asset_id: int, hidden: bool) -> None:
         self.db.execute("UPDATE assets SET hidden=? WHERE id=?", (int(hidden), asset_id))
         self.db.commit()
+
+    def set_character_default(self, character: str, asset_id: int) -> None:
+        """把某張素材設為角色的預設圖（素材庫升級會自動建立資料表）。"""
+        self.db.execute("""INSERT INTO character_defaults(character, asset_id) VALUES(?,?)
+                           ON CONFLICT(character) DO UPDATE SET asset_id=excluded.asset_id""",
+                        (character.lower().strip(), asset_id))
+        self.db.commit()
+
+    def clear_character_default(self, character: str) -> None:
+        self.db.execute("DELETE FROM character_defaults WHERE character=?", (character.lower().strip(),))
+        self.db.commit()
+
+    def character_default(self, character: str) -> Asset | None:
+        """回傳角色的預設圖；素材不存在或已隱藏時回傳 None。"""
+        r = self.db.execute("""SELECT a.* FROM character_defaults d JOIN assets a ON a.id=d.asset_id
+                               WHERE d.character=? AND a.hidden=0""",
+                            (character.lower().strip(),)).fetchone()
+        return self._row(r) if r else None
 
     def set_tags(self, asset_id: int, character: str | None = None, emotion: str | None = None,
                  tags: str | None = None) -> None:

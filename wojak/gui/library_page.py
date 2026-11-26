@@ -96,6 +96,10 @@ class LibraryPage(QWidget):
         btn_save.clicked.connect(self.save_selected)
         btn_copy = QPushButton("複製編號（貼到角色設定）")
         btn_copy.clicked.connect(self.copy_id)
+        btn_default = QPushButton("設為角色預設圖")
+        btn_default.clicked.connect(self.set_character_default)
+        btn_clear_default = QPushButton("清除角色預設圖")
+        btn_clear_default.clicked.connect(self.clear_character_default)
         btn_hide = QPushButton("隱藏／取消隱藏（隱藏的不會被自動挑選）")
         btn_hide.clicked.connect(self.toggle_hidden)
         btn_remove = QPushButton("從素材庫移除")
@@ -109,7 +113,7 @@ class LibraryPage(QWidget):
         sl.addWidget(self.preview)
         sl.addWidget(self.info)
         sl.addLayout(form)
-        for b in (btn_save, btn_copy, btn_hide, btn_remove):
+        for b in (btn_save, btn_copy, btn_default, btn_clear_default, btn_hide, btn_remove):
             sl.addWidget(b)
         sl.addStretch()
 
@@ -162,8 +166,15 @@ class LibraryPage(QWidget):
             return
         pix = QPixmap(str(a.path(self.lib.root)))
         self.preview.setPixmap(pix.scaled(300, 300, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        default = self.lib.character_default(a.character)
+        if default and default.id == a.id:
+            default_text = "<br><b>此角色的預設圖</b>"
+        elif default:
+            default_text = f"<br>此角色的預設圖：#{default.id}"
+        else:
+            default_text = ""
         self.info.setText(f"<b>#{a.id}</b>　{a.width}×{a.height}　{'透明背景' if a.has_alpha else '不透明'}{'　<b>已隱藏</b>' if a.hidden else ''}<br>"
-                          f"來源：{a.source}<br>{a.file}")
+                          f"來源：{a.source}<br>{a.file}{default_text}")
         self.ed_character.setText(a.character)
         self.ed_emotion.setCurrentText(a.emotion)
         self.ed_tags.setText(a.tags)
@@ -191,6 +202,22 @@ class LibraryPage(QWidget):
         a = self.selected()
         if a:
             QApplication.clipboard().setText(f"#{a.id}")
+
+    def set_character_default(self):
+        a = self.selected()
+        if not a:
+            return
+        self.lib.set_character_default(a.character, a.id)
+        self._on_select()
+        self.library_changed.emit()
+
+    def clear_character_default(self):
+        a = self.selected()
+        if not a:
+            return
+        self.lib.clear_character_default(a.character)
+        self._on_select()
+        self.library_changed.emit()
 
     def remove_selected(self):
         a = self.selected()

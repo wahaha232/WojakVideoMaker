@@ -5,7 +5,8 @@
 - #編號（例如 #12）：固定用素材庫裡那一張（不管表情）
 - 圖檔路徑：固定用那張圖
 
-依角色找圖的順序：同角色同表情 → 同角色 neutral → 同角色任何表情 → 關鍵字比對 → 暫用圖。
+依角色找圖的順序：角色的預設圖 → 同角色同表情 → 同角色 neutral → 同角色任何表情 → 關鍵字比對 → 暫用圖。
+（劇情寫 #編號 或圖檔路徑時，一定優先用指定的那一張。）
 同一個條件有多張時，依「角色代號＋表情」固定挑一張，同一支影片每次算出來都一樣。
 """
 from __future__ import annotations
@@ -52,6 +53,10 @@ def find_asset(lib: Library | None, asset: str, emotion: str, seed: str = "") ->
     if lib is None:
         return None, False
     name = a.lower()
+    if lib is not None:
+        default = lib.character_default(name)
+        if default is not None:
+            return default, default.emotion == emotion
     seed = seed or name
     for emo, exact in ((emotion, True), ("neutral", False)):
         c = lib.query(character=name, emotion=emo, limit=500)
