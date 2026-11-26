@@ -45,7 +45,8 @@
   .\.venv\Scripts\python -m unittest discover -s tests -t .
   .\.venv\Scripts\python tools\gui_smoke.py
   .\.venv\Scripts\python tools\gui_flow_test.py
-  .\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest   （exe 存在時）
+  $env:WOJAK_HOME="D:\Claude\WojakVideoMaker"; .\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker	mp\exe_selftest"   （exe 存在時）
+  （--selftest 一定要帶輸出資料夾，只寫 --selftest 會開介面卡住）
   有失敗就先修；修不好照實記錄。
 
 【收工】

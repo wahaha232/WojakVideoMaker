@@ -6,9 +6,8 @@
 
 ## 目前狀態
 
-- 下一個要做：**D10（實際測試 exe、修正、結案報告）**，要先等使用者回覆下面「待使用者處理」再做
+- 下一個要做：**Kilo 完成批次 K1～K6**（見下面「Kilo 工作清單」與 `KILO_完成批次提示詞.md`），做完即結案
 - 已完成：規劃、排程、**D1～D9 全部**（11/24 一天內完成）、README
-- 下次排程觸發時，如果使用者還沒回覆：不要寫新功能，只重跑全部測試（單元、gui_smoke、gui_flow_test、exe --selftest）確認沒壞，然後回報
 - 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 會開介面並卡住（提示詞文件的指令少了參數）。
 
 ## Kilo 工作清單

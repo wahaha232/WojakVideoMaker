@@ -49,7 +49,7 @@ K4 字幕重複（待處理 5）
   - 加設定「燒入底部字幕」（輸出頁勾選，記住設定），預設：關閉。關閉時對話框照常顯示、SRT 照常輸出；card 場景若沒有對話框則仍燒入字幕，避免沒字。
   - 用 gui_flow_test 或命令列實際算一支 MP4，抽影格確認底部沒有重複字幕。
 K5 回歸測試＋重新打包
-  - 跑【回歸測試】全部通過；用 tools\build_exe.ps1 重新打包，dist\WojakVideoMaker\WojakVideoMaker.exe --selftest 通過。
+  - 跑【回歸測試】全部通過；用 tools\build_exe.ps1 重新打包，dist\WojakVideoMaker\WojakVideoMaker.exe --selftest（照【回歸測試】的完整指令）通過。
   - exe 大小維持現狀（待處理 6：這次不改 rembg 打包），報告寫出實際大小。
 K6 D10 結案
   - 更新 README（新功能：男聲備援、角色預設圖、表情標記、字幕設定）。
@@ -72,7 +72,8 @@ K6 D10 結案
   .\.venv\Scripts\python -m unittest discover -s tests -t .
   .\.venv\Scripts\python tools\gui_smoke.py
   .\.venv\Scripts\python tools\gui_flow_test.py
-  .\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest
+  $env:WOJAK_HOME="D:\Claude\WojakVideoMaker"; .\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker	mp\exe_selftest"
+  （--selftest 一定要帶輸出資料夾，只寫 --selftest 會開介面卡住）
 
 【每次停下或完成時】
 1. 更新 PROGRESS.md 每日紀錄（日期、執行者 Kilo、時段、完成步驟、測試結果、問題）。
