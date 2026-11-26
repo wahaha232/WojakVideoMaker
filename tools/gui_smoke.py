@@ -82,6 +82,12 @@ def step_lib():
     w.grab().save(str(out / "5_library_import.png"))
     a = lp.selected()
     results.append(("匯入＋去背", found == 1 and a is not None and a.has_alpha, res))
+    # 手動標表情（下拉選單＋儲存）
+    lp.ed_emotion.setCurrentText("angry")
+    lp.save_selected()
+    lp.grid.setCurrentRow(0)
+    a = lp.selected()
+    results.append(("修改表情", a is not None and a.emotion == "angry", a.emotion if a else None))
     lp.set_character_default()
     d = lp.lib.character_default("smoketest")
     results.append(("設為角色預設圖", d is not None and d.id == a.id, (a.id, d.id if d else None)))

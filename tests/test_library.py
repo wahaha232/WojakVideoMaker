@@ -80,6 +80,12 @@ class LibraryTests(unittest.TestCase):
         self.lib.remove(b)
         self.assertIsNone(self.lib.character_default("doomer"))
 
+    def test_missing_emotion_uses_same_character(self):
+        a = self.lib.add(self.src / "doomer_cry.png", "doomer", "neutral")
+        got, exact = find_asset(self.lib, "doomer", "cry", "doomer")
+        self.assertEqual(got.id, a)
+        self.assertFalse(exact)
+
     def test_guess_emotion(self):
         self.assertEqual(guess_emotion("5_Rage/angry_guy.png", "neutral"), "angry")
         self.assertEqual(guess_emotion("5_Doomer/doomer01.png", "neutral"), "neutral")
