@@ -21,6 +21,8 @@ import imageio_ffmpeg
 
 SAMPLE_RATE = 24000
 RETRIES = 3
+YUNJHE_VOICE = "zh-TW-YunJheNeural"       # 台灣男聲，實測常失敗
+FALLBACK_VOICE = "zh-CN-YunxiNeural"      # YunJhe 失敗時自動改用
 CACHE_DIR = paths.CACHE_DIR / "tts"
 
 
@@ -29,6 +31,7 @@ class Speech:
     wav: Path
     duration: float                                  # 秒
     sentences: list[tuple[float, float, str]]        # (開始秒, 結束秒, 文字)，相對於這句的開頭
+    voice_used: str = ""                             # 實際使用的聲音（可能是備援）
 
 
 def ffmpeg_exe() -> str:
@@ -52,34 +55,55 @@ async def _synthesize(text: str, voice: str, mp3: Path) -> list[dict]:
     return marks
 
 
+def _synthesize_retry(text: str, voice: str, mp3: Path) -> list[dict]:
+    last_err: Exception | None = None
+    for attempt in range(RETRIES):
+        try:
+            return asyncio.run(_synthesize(text, voice, mp3))
+        except Exception as e:
+            last_err = e
+            if attempt + 1 < RETRIES:
+                time.sleep(1.0 * (attempt + 1))
+    mp3.unlink(missing_ok=True)
+    raise RuntimeError(f"配音失敗（聲音 {voice}，台詞「{text}」，重試 {RETRIES} 次）：{last_err}。"
+                       "請確認網路連線；如果網路正常，可能是這個聲音念不了這句，請換個說法或換聲音。") from last_err
+
+
 def speak(text: str, voice: str, cache_dir: Path = CACHE_DIR) -> Speech:
     cache_dir.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha1(f"{voice}\n{text}".encode("utf-8")).hexdigest()[:16]
     wav = cache_dir / f"{key}.wav"
     meta = cache_dir / f"{key}.json"
-    if not (wav.exists() and meta.exists()):
-        mp3 = cache_dir / f"{key}.mp3"
+    mp3 = cache_dir / f"{key}.mp3"
+    used_voice = voice
+    marks: list[dict] | None = None
+    if wav.exists() and meta.exists():
+        raw = json.loads(meta.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):                      # 新版：記錄實際使用的聲音
+            marks = raw.get("marks", [])
+            used_voice = raw.get("voice", voice)
+        else:                                          # 舊版：只有 marks 陣列
+            marks = raw
+    if marks is None:
         # edge-tts 偶爾會沒回傳音訊（重試通常就好）；另外實測有少數「聲音＋文字」組合固定失敗
         # （例：zh-TW-YunJheNeural 念「領薪水」），這種情況只能改字或換聲音。
-        last_err: Exception | None = None
-        for attempt in range(RETRIES):
+        try:
+            marks = _synthesize_retry(text, voice, mp3)
+        except Exception:
+            if voice != YUNJHE_VOICE:
+                raise
             try:
-                marks = asyncio.run(_synthesize(text, voice, mp3))
-                break
-            except Exception as e:
-                last_err = e
-                time.sleep(1.0 * (attempt + 1))
-        else:
-            mp3.unlink(missing_ok=True)
-            raise RuntimeError(f"配音失敗（聲音 {voice}，台詞「{text}」，重試 {RETRIES} 次）：{last_err}。"
-                               "請確認網路連線；如果網路正常，可能是這個聲音念不了這句，請換個說法或換聲音。") from last_err
+                marks = _synthesize_retry(text, FALLBACK_VOICE, mp3)
+                used_voice = FALLBACK_VOICE
+            except Exception as fallback_err:
+                raise RuntimeError(f"配音失敗（聲音 {voice} 重試 {RETRIES} 次，備援 {FALLBACK_VOICE} 也失敗）："
+                                   f"台詞「{text}」。請確認網路連線。") from fallback_err
         if not mp3.exists() or mp3.stat().st_size == 0:
-            raise RuntimeError(f"配音失敗（聲音 {voice}）：沒有收到音訊")
+            raise RuntimeError(f"配音失敗（聲音 {used_voice}）：沒有收到音訊")
         subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(mp3),
                         "-ac", "1", "-ar", str(SAMPLE_RATE), "-sample_fmt", "s16", str(wav)], check=True)
         mp3.unlink()
-        meta.write_text(json.dumps(marks, ensure_ascii=False), encoding="utf-8")
-    marks = json.loads(meta.read_text(encoding="utf-8"))
+        meta.write_text(json.dumps({"voice": used_voice, "marks": marks}, ensure_ascii=False), encoding="utf-8")
     dur = wav_duration(wav)
     sentences = []
     for m in marks:  # 時間單位是 100 奈秒
@@ -89,7 +113,7 @@ def speak(text: str, voice: str, cache_dir: Path = CACHE_DIR) -> Speech:
             sentences.append((start, end, m["text"].strip()))
     if not sentences:
         sentences = [(0.0, dur, text)]
-    return Speech(wav, dur, sentences)
+    return Speech(wav, dur, sentences, used_voice)
 
 
 def write_wav(path: Path, pieces: list[tuple[str, object]]) -> float:

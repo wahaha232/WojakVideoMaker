@@ -93,6 +93,8 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
         for j, line in enumerate(scene.lines, 1):
             ch = script.characters[line.who]
             sp = tts.speak(line.text, ch.voice)
+            if sp.voice_used and sp.voice_used != ch.voice:
+                log(f"場景 {i} 第 {j} 句（{ch.name}）改用備援聲音 {sp.voice_used}（原 {ch.voice} 失敗）")
             base = compose.render_dialog_line(script, scene, j - 1, resolver=resolver)
             line_len = LEAD_IN + sp.duration + LINE_GAP
             # 字幕逐句：每句從自己的開始到下一句開始（最後一句到這行結束）
