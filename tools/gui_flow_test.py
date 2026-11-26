@@ -17,8 +17,10 @@ from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from wojak.gui.main_window import MainWindow  # noqa: E402
+from wojak.gui.output_page import OutputPage  # noqa: E402
 from wojak.library import Library  # noqa: E402
 from wojak.tts import ffmpeg_exe  # noqa: E402
+from wojak import compose  # noqa: E402
 
 QMessageBox.information = lambda *a, **k: None
 out = ROOT / "tmp" / "flow"
@@ -43,6 +45,7 @@ with Library() as lib:
     pick = lib.query(character="wojak", emotion="cry", limit=5)[-1]   # 故意選一張「cry」當固定素材
 PICK_ID = pick.id
 results = []
+ORIG_BURN = False
 app = QApplication(sys.argv)
 w = MainWindow()
 w.show()
@@ -87,6 +90,15 @@ def s3():
     w.grab().save(str(out / "2_preview.png"))
     w.tabs.setCurrentIndex(4)
     op = w.output_page
+    global ORIG_BURN
+    ORIG_BURN = op.burn_subtitles.isChecked()
+    # 設定要能記住：開 → 關，新建的輸出頁應讀到最新值
+    op.burn_subtitles.setChecked(True)
+    probe = OutputPage()
+    remembered = probe.burn_subtitles.isChecked()
+    probe.deleteLater()
+    op.burn_subtitles.setChecked(False)
+    check("字幕設定會記住且可關閉", remembered and not op.burn_subtitles.isChecked(), remembered)
     op.out_dir.setText(str(out / "render"))
     op.start()
     QTimer.singleShot(500, lambda: wait(0))
@@ -113,6 +125,17 @@ def wait(n):
         diff = ImageChops.difference(rendered, expected).convert("L")
         mean = sum(diff.histogram()[i] * i for i in range(256)) / (rendered.width * rendered.height)
         check("影片畫面＝指定素材的畫面", mean < 3, f"平均差異 {mean:.2f}")
+        # 底部字幕關閉：比對畫面底部和「只有對話框、沒有底部字幕」的原圖
+        base = compose.render_dialog_line(w.script_page.script, w.script_page.script.scenes[1], 0)
+        y0 = int(base.height * 0.78)
+        crop_base = base.crop((0, y0, base.width, base.height)).convert("RGB")
+        crop_mp4 = rendered.crop((0, y0, rendered.width, rendered.height)).convert("RGB")
+        bdiff = ImageChops.difference(crop_base, crop_mp4).convert("L")
+        bmean = sum(bdiff.histogram()[i] * i for i in range(256)) / (crop_base.width * crop_base.height)
+        check("底部沒有重複字幕", bmean < 8, f"底部平均差異 {bmean:.2f}")
+        srt = out / "render" / "subtitles.srt"
+        check("SRT 照常輸出", srt.exists() and "-->" in srt.read_text(encoding="utf-8"), str(srt))
+    w.output_page.burn_subtitles.setChecked(ORIG_BURN)
     for r in results:
         print(("通過" if r[1] else "失敗"), r[0], r[2])
     app.quit()

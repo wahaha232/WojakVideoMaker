@@ -60,9 +60,12 @@ def srt_time(t: float) -> str:
 
 
 def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None] = print,
-                 progress: Callable[[int, int], None] | None = None, resolver=None) -> Path:
+                 progress: Callable[[int, int], None] | None = None, resolver=None,
+                 burn_subtitles: bool = False) -> Path:
     """progress(完成步數, 總步數)：每個字卡、每句台詞各一步，最後 FFmpeg 一步。
-    resolver：素材查找器（背景執行緒要傳自己建立的，SQLite 連線不能跨執行緒）。"""
+    resolver：素材查找器（背景執行緒要傳自己建立的，SQLite 連線不能跨執行緒）。
+    burn_subtitles：是否把台詞燒成底部字幕；關閉時對話框仍顯示台詞，SRT 照常輸出。
+    字卡本來就會顯示文字，不會另外加底部字幕。"""
     out = Path(out_dir)
     total_steps = sum(1 if s.type == "card" else len(s.lines) for s in script.scenes) + 1
     step = 0
@@ -103,7 +106,7 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
                 seg_start = t if k == 0 else t + LEAD_IN + s_start
                 seg_end = t + LEAD_IN + sents[k + 1][0] if k + 1 < len(sents) else t + line_len
                 p = frames_dir / f"scene{i:02d}_line{j:02d}_{k + 1:02d}.png"
-                draw_subtitle(base, s_text).save(p)
+                (draw_subtitle(base, s_text) if burn_subtitles else base).save(p)
                 segments.append(Segment(p, seg_start, seg_end))
                 cues.append((t + LEAD_IN + s_start, min(seg_end, t + LEAD_IN + _s_end + 0.3), s_text))
             audio += [("silence", LEAD_IN), ("wav", sp.wav), ("silence", LINE_GAP)]

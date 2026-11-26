@@ -7,14 +7,15 @@ import os
 import re
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QSettings, Qt, QThread, Signal
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from ..script import Script
 
 OUTPUT_ROOT = paths.OUTPUT_DIR
+SETTINGS = QSettings("WojakVideoMaker", "WojakVideoMaker")
 
 
 def safe_name(title: str) -> str:
@@ -27,9 +28,10 @@ class RenderWorker(QThread):
     finished_ok = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, script: Script, out_dir: Path):
+    def __init__(self, script: Script, out_dir: Path, burn_subtitles: bool = False):
         super().__init__()
         self.script, self.out_dir = script, out_dir
+        self.burn_subtitles = burn_subtitles
 
     def run(self):
         from ..assets import AssetResolver
@@ -37,7 +39,8 @@ class RenderWorker(QThread):
         resolver = AssetResolver()   # 這個執行緒自己的 SQLite 連線
         try:
             mp4 = render_video(self.script, self.out_dir, log=self.log.emit,
-                               progress=lambda a, b: self.progress.emit(a, b), resolver=resolver)
+                               progress=lambda a, b: self.progress.emit(a, b), resolver=resolver,
+                               burn_subtitles=self.burn_subtitles)
             self.finished_ok.emit(str(mp4))
         except Exception as e:
             self.failed.emit(str(e))
@@ -62,6 +65,11 @@ class OutputPage(QWidget):
         self.btn_open = QPushButton("開啟輸出資料夾")
         self.btn_open.clicked.connect(self.open_folder)
         self.btn_open.setEnabled(False)
+        self.burn_subtitles = QCheckBox("燒入底部字幕")
+        self.burn_subtitles.setToolTip("關閉時對話框仍顯示台詞，SRT 照常輸出（預設關閉）")
+        self.burn_subtitles.setChecked(SETTINGS.value("output/burn_subtitles", False, type=bool))
+        self.burn_subtitles.toggled.connect(
+            lambda on: SETTINGS.setValue("output/burn_subtitles", bool(on)))
         self.bar = QProgressBar()
         self.bar.setRange(0, 1)
         self.bar.setValue(0)
@@ -85,6 +93,7 @@ class OutputPage(QWidget):
         row2 = QHBoxLayout()
         row2.addWidget(self.btn_render)
         row2.addWidget(self.bar, 1)
+        row2.addWidget(self.burn_subtitles)
         row2.addWidget(self.btn_open)
         lay = QVBoxLayout(self)
         lay.addLayout(row)
@@ -125,7 +134,7 @@ class OutputPage(QWidget):
         self.btn_render.setEnabled(False)
         self.btn_open.setEnabled(False)
         self.status.setText("算圖中……")
-        self.worker = RenderWorker(self.script, Path(self.out_dir.text()))
+        self.worker = RenderWorker(self.script, Path(self.out_dir.text()), self.burn_subtitles.isChecked())
         self.worker.log.connect(self.logbox.appendPlainText)
         self.worker.progress.connect(self._on_progress)
         self.worker.finished_ok.connect(self._on_done)
