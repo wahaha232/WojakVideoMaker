@@ -6,7 +6,8 @@
 
 ## 目前狀態
 
-- 下一個要做：**Kilo 完成批次 K1～K6**（見下面「Kilo 工作清單」與 `KILO_完成批次提示詞.md`），做完即結案
+- 進度：K1～K4 ✅；K5 已重新打包但 `--selftest` 卡住（未產出 selftest.json），18:00 續查；K6 未開始
+- 下一個要做：**K5 除錯與 exe selftest**，再接 K6 結案（見下面「Kilo 工作清單」與 `KILO_完成批次提示詞.md`）
 - 已完成：規劃、排程、**D1～D9 全部**（11/24 一天內完成）、README
 - 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 會開介面並卡住（提示詞文件的指令少了參數）。
 
@@ -22,7 +23,7 @@
 | K2 | 角色預設圖（待處理 3） | ✅ |
 | K3 | 素材庫手動標表情（待處理 4） | ✅ |
 | K4 | 「燒入底部字幕」設定，預設關閉（待處理 5） | ✅ |
-| K5 | 回歸測試＋重新打包 exe（待處理 6：exe 大小維持現狀） | ⬜ |
+| K5 | 回歸測試＋重新打包 exe（待處理 6：exe 大小維持現狀） | ⬜ 打包完成 13:38（490.8 MB），`--selftest` 卡住，18:00 續 |
 | K6 | D10 結案：README、結案報告、發 Telegram | ⬜ |
 
 ## 待使用者處理
@@ -113,3 +114,23 @@
 - 程式沒有修改；測試前後 git 工作區乾淨，測試產物都在 `tmp/`、`assets/cache/`
 - 問題：提示詞文件的 exe 測試指令少了輸出資料夾參數，照抄會開介面卡住（見「目前狀態」的正確指令）
 - 未完成：D10（仍等使用者回覆）
+
+### 2026-11-26（四）完成批次 K1～K6（13:14～14:02）
+
+- 執行者：Kilo；時段 13:14～14:02（13:50 後不開始新項目；打包指令逾時，14:02 收尾）
+- 完成（每項都有 git commit）：
+  - K1 ✅ YunJhe 配音失敗 3 次後自動改用 Yunxi，render log 記錄哪幾句用備援；單元測試用 mock 驗證（9909d08）
+  - K2 ✅ 角色預設圖：SQLite `character_defaults`（舊資料庫自動升級）、素材庫頁「設為／清除角色預設圖」、自動挑圖依序 #編號 → 預設圖 → 原規則；單元測試＋gui_smoke 實際操作（71ac80a）
+  - K3 ✅ 素材庫手動標表情（原本已有，補單元測試與 gui_smoke 實際操作）（1e69ed4）
+  - K4 ✅ 輸出頁「燒入底部字幕」勾選（QSettings 記住、預設關閉）；關閉時對話框照常、SRT 照常；gui_flow_test 抽影格確認底部無重複字幕（平均差異 2.04）（7b915da）
+- 回歸測試（K5 前半）：
+  - 單元測試 17 個：通過
+  - gui_smoke 18 項：通過（新增「修改表情」「設為角色預設圖」）
+  - gui_flow_test 10 項：通過（新增「字幕設定會記住且可關閉」「底部沒有重複字幕」「SRT 照常輸出」）
+- K5 未完成：
+  - 重新打包完成：`dist\WojakVideoMaker\WojakVideoMaker.exe` 時間 13:38:04（exe 16,441,991 bytes；資料夾 490.8 MB）
+  - `tools\build_exe.ps1` 內建的 `--selftest` 從 13:38 跑到 14:02 都沒產出 `tmp\xe_selftest\selftest.json`，最後被外層 30 分鐘逾時中止；沒有 WojakVideoMaker 程序殘留
+  - 新 exe 尚未驗證；18:00 先手動跑 `--selftest` 並查卡住原因
+- K6：未開始
+- 問題：新打包的 exe 執行 `--selftest` 卡住（待查）；K1～K4 驗收通過
+- 待使用者處理：仍 7 項（男聲已有自動備援，仍可決定是否接受大陸男聲；政治變體隱藏、實機試用等）
