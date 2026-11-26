@@ -72,7 +72,7 @@ K6 D10 結案
   .\.venv\Scripts\python -m unittest discover -s tests -t .
   .\.venv\Scripts\python tools\gui_smoke.py
   .\.venv\Scripts\python tools\gui_flow_test.py
-  $env:WOJAK_HOME="D:\Claude\WojakVideoMaker"; .\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker	mp\exe_selftest"
+  $env:WOJAK_HOME="D:\Claude\WojakVideoMaker"; .\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"
   （--selftest 一定要帶輸出資料夾，只寫 --selftest 會開介面卡住）
 
 【每次停下或完成時】
