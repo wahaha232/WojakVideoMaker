@@ -210,3 +210,10 @@
 - 回歸：單元測試 **38 個通過**（1 skip：非 Windows 專用）；gui_smoke **31 項全通過**（退出碼 0）；gui_flow_test **10 項全通過**（7.97 秒 MP4、影格差異 1.35、底部差異 1.74）；exe selftest Exit Code 0（32.08 秒 MP4、664,927 bytes）
 - 未驗證：rembg AI 去背（無模型）、素材庫真實圖片（未複製）、真人試聽
 - 問題：家用電腦 Python 只有 3.10；原素材庫與 rembg 模型需從原電腦補
+
+### 2026-11-27（五）原電腦接手驗證（13:10～13:15）
+
+- 家用 Kilo 已先完成 P0～P2 並 push（origin/master `07806d1`），原電腦 pull 後接手驗證
+- 原電腦重跑：單元測試 **38 個通過（1 skip）**、gui_smoke **31 項通過**、gui_flow_test **10 項通過**、重新打包 exe（490.8 MB）＋`--selftest` **Exit Code 0**（32.08 秒 MP4）
+- 發現家中版本的 P1-1 併發測試在原電腦會出現 Windows `PermissionError`（`os.replace` 與讀取互卡）；已補上「同句鎖＋replace 重試」，commit `c291c32`，重跑全部通過
+- 專案狀態：**Bug 修正全部完成，等使用者實機試用**；無下一個工作項目
