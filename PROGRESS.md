@@ -94,16 +94,16 @@
   `5_Crying_Wojak`、`5_Feels_Good`、`5_Front_Wojak`、`5_Tired_Wojak`、`5_Withered_Wojak`、`5_Handsome_Wojak`、
   `5_Doomer`、`5_Doomer_Girl`、`5_Bloomer`、`5_Boomer`、`5_Zoomer`、`4_Yes_Chad`、`5_Grey_Chad`、`5_NPC`、
   `5_Soyjak`、`5_Smugjak`、`5_Brainlet`、`5_Brainiak`、`5_Rage`、`5_Grug`、`5_Yes_Honey`、`5_Trad_Wife`
-- **總量上限 100 MB**（2026-11-23 使用者從 500 MB 改成 100 MB，只是開發測試用）。下載前先用 HF API 算出這些資料夾的總大小。超過 100 MB 時，每個分類平均分配額度（每個分類只下載前幾張），不要只下載排在前面的分類。記錄實際下載了哪些。
+- **不限制總量（2026-11-27 使用者指示）**：下載這 22 個分類的全部圖片。原本 2026-11-23 曾限 100 MB；現在 `dataset`／`setup` 預設不限總量，仍可用 `--limit-mb` 自行限制。下載前先用 HF API 算出大小，並記錄實際下載清單。
 - **不下載**：
-  - `1_Wojak.zip`（單一檔案約 1.04 GiB，超過上限）
+  - `1_Wojak.zip`（整個壓縮檔，不在 22 個分類清單內，避免重複與過大）
   - `5_Pepe`（Pepe 的作者有積極主張版權）
   - 跟性、政治、種族有關的分類，例如 Coomer、Hooker、Groomer、E-Thot、Blackjak、Poljak、Abusive_Wife 等
   - `5_unsorted`
 - 存放位置：`D:\Claude\WojakVideoMaker\assets\library\`，並加進 .gitignore，不放進 git。
 
-**實際下載（2026-11-24）**：22 個分類總共 6,448 張、1,378.6 MB，超過上限，所以每個分類平均約 4.4 MB，
-合計 **512 張、96.7 MB**，失敗 0 張。每張的路徑記錄在 `assets/library/download_log.json`。
+**實際下載（2026-11-24）**：22 個分類總共 6,448 張、1,378.6 MB，當時超過上限，所以每個分類平均約 4.4 MB，
+合計 **512 張、96.7 MB**，失敗 0 張。2026-11-27 起預設改為**下載全部**，不再切分；可用 `--limit-mb` 限制。每張的路徑記錄在 `assets/library/download_log.json`。
 另外：rembg 第一次執行時自動下載 u2net 模型 176 MB 到 `%USERPROFILE%\.rembg\models`（工具本身的模型，不是資料集）。
 
 ## 每日紀錄
@@ -230,3 +230,4 @@
 - 清理垃圾：刪除 `tmp`、`build`、`assets/cache`、`__pycache__`、`.kilo.lock`、`WojakVideoMaker_全部程式碼.txt`；保留 `.venv`、`assets/library`、`dist`、`output`（約省 90 MB）
 - GitHub 全新 clone 驗證：**單元 40 個通過（1 skip）**、CLI `--help` 正常、卡片劇情實際算出 0.50 秒 MP4（不需要本地素材庫或模型）
 - 新電腦流程：clone → `.venv` → `pip install -r requirements.txt` → `python -m wojak setup` → 可執行
+- 素材下載取消總量上限（2026-11-27 使用者指示）：`dataset`／`setup` 預設**不限總量**；`dataset plan` 實測 6,448 張、1,378.6 MB（可加 `--limit-mb` 自行限制）。人物／表情／場景與手動匯入都沒有檔案大小限制。

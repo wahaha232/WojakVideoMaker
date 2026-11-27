@@ -57,10 +57,10 @@ py -3.12 -m venv .venv
 ## 新電腦下載素材與模型
 
 ```powershell
-# 一次下載：同意範圍的素材（22 個分類、上限 100 MB）＋ rembg u2net 模型（約 176 MB）
+# 一次下載：同意範圍的素材（22 個分類、預設不限總量，全部約 1,378 MB）＋ rembg u2net 模型（約 176 MB）
 .\.venv\Scripts\python -m wojak setup
 
-# 只下載素材（先看計畫，再下載）
+# 只下載素材（先看計畫，再下載；--limit-mb 可限制總量，0=不限）
 .\.venv\Scripts\python -m wojak dataset plan
 .\.venv\Scripts\python -m wojak dataset download
 
@@ -68,7 +68,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python -m wojak model download
 ```
 
-- `setup`／`dataset download` 只抓 `PROGRESS.md` 同意範圍內的分類，已存在的檔案會跳過。
+- `setup`／`dataset download` 只抓 `PROGRESS.md` 同意範圍內的分類，已存在的檔案會跳過；預設**不限制總量**，可用 `--limit-mb 500` 自行限制。
 - 模型預設放在 `%USERPROFILE%\.rembg\models`；也可以從原電腦複製（離線環境用）。
 
 ## 打包

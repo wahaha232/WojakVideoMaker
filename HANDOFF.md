@@ -52,7 +52,7 @@ GitHub 全新 clone 驗證（2026-11-27 13:40）：
 只剩驗證與使用者事項：
 
 1. **AI 去背（rembg）**：已加下載指令 `python -m wojak model download`；原電腦模型已存在，但 AI 去背路徑仍沒有用真實照片實測。
-2. **素材庫**：`assets/library` 不在 git；家中 PC 用 `python -m wojak setup` 依同意範圍下載（22 分類、上限 100 MB），不用從原電腦複製。
+2. **素材庫**：`assets/library` 不在 git；家中 PC 用 `python -m wojak setup` 依同意範圍下載（22 分類、預設不限總量，全部約 1,378 MB），不用從原電腦複製。
 3. **實機試聽／試用**：自動測試聽不到聲音，請使用者開 exe 實際看影片、聽配音。
 4. **政治／國旗變體**：請使用者在素材庫手動隱藏。
 
@@ -73,7 +73,7 @@ GitHub 全新 clone 驗證（2026-11-27 13:40）：
    ```powershell
    .\.venv\Scripts\python -m wojak setup
 
-   # 只下載素材（同意範圍：22 分類、上限 100 MB）
+   # 只下載素材（同意範圍：22 分類、預設不限總量，全部約 1,378 MB）
    .\.venv\Scripts\python -m wojak dataset download
 
    # 只下載 rembg u2net 模型（約 176 MB）

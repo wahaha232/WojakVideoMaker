@@ -48,16 +48,21 @@ def main(argv: list[str] | None = None) -> int:
     p_add.add_argument("--cutout", default="auto", choices=["auto", "keep", "white", "ai"], help="去背方法")
     p_ds = sub.add_parser("dataset", help="HF 資料集（只限使用者同意的範圍）：plan / download")
     p_ds.add_argument("action", choices=["plan", "download"])
+    p_ds.add_argument("--limit-mb", type=float, default=0, help="總量上限 MB；0=不限（預設）")
     p_model = sub.add_parser("model", help="rembg 去背模型：下載")
     p_model.add_argument("action", choices=["download"], nargs="?", default="download")
-    sub.add_parser("setup", help="下載同意範圍的素材庫與 rembg 模型")
+    p_setup = sub.add_parser("setup", help="下載同意範圍的素材庫與 rembg 模型")
+    p_setup.add_argument("--limit-mb", type=float, default=0, help="素材總量上限 MB；0=不限（預設）")
     args = ap.parse_args(argv)
+
+    def limit_bytes() -> int | None:
+        return None if args.limit_mb <= 0 else int(args.limit_mb * 1048576)
 
     if args.cmd == "setup":
         from . import dataset
         ok = True
         try:
-            p = dataset.plan()
+            p = dataset.plan(limit=limit_bytes())
             dataset.download(p)
         except Exception as e:
             print(f"素材下載失敗：{e}", file=sys.stderr)
@@ -96,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "dataset":
         from . import dataset
-        p = dataset.plan()
+        p = dataset.plan(limit=limit_bytes())
         if args.action == "download":
             dataset.download(p)
         return 0

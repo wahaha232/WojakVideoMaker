@@ -1,7 +1,6 @@
 """Hugging Face 資料集 clayshoaf/Wojaks 的部分下載器。
 
-只下載使用者同意的分類（見 PROGRESS.md「使用者同意紀錄」2026-11-23）：
-22 個分類、總量上限 100 MB；超過上限時每個分類平均分配額度（每個分類只下載前幾張）。
+只下載使用者同意的 22 個分類；預設**不限制總量**（2026-11-27 使用者指示）。
 下載前一定先執行 plan() 算出大小；實際下載的檔案清單寫進 assets/library/download_log.json。
 """
 from __future__ import annotations
@@ -44,7 +43,6 @@ APPROVED: dict[str, tuple[str, str, str]] = {
     "5_Yes_Honey":       ("yes_honey", "smile", "honey"),
     "5_Trad_Wife":       ("trad_wife", "neutral", "wife"),
 }
-LIMIT_BYTES = 100 * 1024 * 1024
 
 # 檔名關鍵字 → 表情（覆蓋分類的預設表情）
 EMOTION_KEYWORDS = [
@@ -80,21 +78,22 @@ def list_folder(folder: str) -> list[dict]:
     return sorted(imgs, key=lambda f: f["path"])
 
 
-def plan(limit: int = LIMIT_BYTES, log=print) -> dict:
-    """算出每個分類的總大小，超過上限時平均分配額度，回傳下載計畫。"""
+def plan(limit: int | None = None, log=print) -> dict:
+    """算出每個分類的總大小，回傳下載計畫。limit=None 表示不限總量（預設）。"""
     folders = {}
     for folder in APPROVED:
         folders[folder] = list_folder(folder)
         total = sum(f["size"] for f in folders[folder])
         log(f"{folder}: {len(folders[folder])} 張，{total / 1048576:.1f} MB")
     grand = sum(f["size"] for fs in folders.values() for f in fs)
-    log(f"全部：{sum(len(v) for v in folders.values())} 張，{grand / 1048576:.1f} MB（上限 {limit / 1048576:.0f} MB）")
+    cap = "無上限" if limit is None else f"上限 {limit / 1048576:.0f} MB"
+    log(f"全部：{sum(len(v) for v in folders.values())} 張，{grand / 1048576:.1f} MB（{cap}）")
 
     chosen: dict[str, list[dict]] = {}
-    if grand <= limit:
+    if limit is None or grand <= limit:
         chosen = folders
     else:
-        # 平均分配：小分類用不完的額度再分給其他分類
+        # 有指定上限時才平均分配：小分類用不完的額度再分給其他分類
         remaining, budget_left = dict(folders), limit
         chosen = {k: [] for k in folders}
         while remaining:
