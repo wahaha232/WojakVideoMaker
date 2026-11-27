@@ -1,4 +1,4 @@
-﻿# 開發進度
+# 開發進度
 
 排程見 SCHEDULE.md，規格見 PLAN.md。
 
@@ -8,12 +8,12 @@
 
 - 專案狀態：Bug 修正 P0～P2 **全部完成**（含原電腦補強），等使用者驗收
 - 已完成：規劃、排程、D1～D9、K1～K6、2026-11-27 的 P0-1～P2-7 共 18 項、README
-- 下一個要做：無；18:00～18:55 再跑一次完整回歸並檢查殘留，19:00 後由家裡 PC 接手
+- 下一個要做：無（18 項皆完成並驗證）。家用電腦已搬到 `G:\WojakVideoMaker`，並依目前預設下載同意範圍 22 分類 6,448 張素材（1,378.6 MB）；rembg 模型仍未下載，AI 去背未實測
 - 交接文件：`HANDOFF.md`（已完成／待完成／家裡接手步驟）
 - 清單：`BUGFIX_清單_2026-11-27.md`（詳細）＋下面「Kilo 工作清單」
 - GitHub：https://github.com/wahaha232/WojakVideoMaker（private，主分支 `master`）
 - 結案報告：`reports\結案報告_2026-11-26.md`
-- 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 現在會 Exit 2，不再開介面卡住。
+- 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 現在會 Exit 2，不再開介面卡住（家用電腦路徑為 `G:\WojakVideoMaker`）。
 
 ## Kilo 工作清單
 
@@ -251,3 +251,13 @@
 - `dataset plan` 無上限 6,448 張／1,378.6 MB；`--limit-mb 100` 512 張／96.7 MB（只跑計畫，沒下載）
 - 再次清理 `tmp`、`build`、`assets/cache`，約省 66.4 MB；保留 `dist`、`assets/library`、`output`
 - 沒有新程式問題；18:55 收尾 push，19:00 家裡 PC 接手
+
+### 2026-11-27（五）家用電腦搬移與素材下載（19:50～22:25）
+
+- 依使用者指示，將整個專案從 `D:\Claude\WojakVideoMaker` 搬到 **`G:\WojakVideoMaker`**（robocopy /MOVE：21,086 檔、1.555 GB），舊路徑已移除
+- venv 的啟動器寫死舊路徑，改用 `G:\Python312\python.exe`（3.12.10、SQLite 3.49.1）重建 `.venv` 並重裝 requirements
+- 依目前預設（不限總量）下載同意範圍 22 分類素材：**6,448 張、1,378.6 MB（1,445,593,357 bytes）、失敗 0**；逐張 Pillow 驗證 0 失敗，DB 6,448 筆、索引與縮圖各 6,448
+  - 先依 pull 前的 100 MB 額度抓了 512 張（96.7 MB），pull 到最新程式（預設不限）後補齊其餘；官方循序下載太慢（約 2～3 秒/張），補齊階段用一次性平行抓檔（`tmp/fast_fetch.py`，不進 git），檔案清單與中繼資料與官方 `dataset download` 相同
+- 素材全部位於 `G:\WojakVideoMaker\assets\library`；C/D/E/F 沒有素材，原本 D: 的專案資料夾已不存在
+- 用 3.12 重新打包 exe（488.8 MB）；回歸（完整素材）：單元 41 通過（1 skip）、gui_smoke 31 項、gui_flow 10 項（7.97 秒、影格差異 1.51）；exe selftest exit 0（32.08 秒、1,100,819 bytes、rembg 可載入）；exe 算圖命令視窗 0 次
+- 未下載 rembg u2net 模型（模型不是素材，且會放 C:），AI 去背仍未實測

@@ -113,3 +113,13 @@ GitHub 全新 clone 驗證（2026-11-27 13:40）：
 - 本機已清除 `tmp`、`build`、`assets/cache`、`__pycache__`、`.kilo.lock` 與程式碼彙整 txt；保留 `.venv`、`assets/library`、`dist`、`output`。
 - 兩台電腦不要同時修改；動工前先 `git pull`，收工 commit 後再 push。
 - Telegram 報告腳本：`D:\Claude\TELGRAM REPORT\send_report.ps1`（原電腦可用；家裡若沒有就只更新 git）。
+
+
+## 2026-11-27 22:25 家用電腦接手完成（G:）
+
+- 家用電腦依使用者指示，將整個專案搬到 **`G:\WojakVideoMaker`**；原 `D:\Claude\WojakVideoMaker` 已不存在。
+- 以 `G:\Python312\python.exe`（3.12.10、SQLite 3.49.1）重建 `.venv`；`pip`／`pyinstaller` 啟動器正常。
+- 依目前預設（不限總量）下載同意範圍 22 分類：**6,448 張、1,378.6 MB、失敗 0**，Pillow 逐張驗證 0 失敗；素材只在 `G:\WojakVideoMaker\assets\library`，C/D/E/F 沒有素材。
+- 以 3.12 重新打包 `dist\WojakVideoMaker`（488.8 MB）並通過 selftest（32.08 秒 MP4、1,100,819 bytes）；回歸：單元 41、gui_smoke 31、gui_flow 10。
+- 未下載 rembg u2net 模型（AI 去背未實測）；模型若下載會放在 `%USERPROFILE%\.rembg\models`（C:），不是素材。
+- 注意：本文件前面寫的 `D:\Claude\...` 指令是公司電腦路徑；家用電腦請改成 `G:\WojakVideoMaker`。
