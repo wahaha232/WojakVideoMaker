@@ -231,3 +231,4 @@
 - GitHub 全新 clone 驗證：**單元 40 個通過（1 skip）**、CLI `--help` 正常、卡片劇情實際算出 0.50 秒 MP4（不需要本地素材庫或模型）
 - 新電腦流程：clone → `.venv` → `pip install -r requirements.txt` → `python -m wojak setup` → 可執行
 - 素材下載取消總量上限（2026-11-27 使用者指示）：`dataset`／`setup` 預設**不限總量**；`dataset plan` 實測 6,448 張、1,378.6 MB（可加 `--limit-mb` 自行限制）。人物／表情／場景與手動匯入都沒有檔案大小限制。
+- 2026-11-27 使用者指示：**現在不要下載**。只跑過 `dataset plan`（抓檔清單，沒有下載圖片／模型）；沒有執行 `setup`、`dataset download`、`model download`。下載要等使用者明確同意，本機保留現有 `assets/library`。

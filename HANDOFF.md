@@ -69,7 +69,7 @@ GitHub 全新 clone 驗證（2026-11-27 13:40）：
 1. `git pull origin master`（private repo 需先登入 GitHub）。
 2. 讀 `HANDOFF.md`、`PROGRESS.md`、`BUGFIX_清單_2026-11-27.md`。
 3. 安裝環境：`py -3.12 -m venv .venv`、`.\.venv\Scripts\python -m pip install -r requirements.txt`。
-4. 下載素材庫與模型（不用從原電腦複製）：
+4. **先不要下載素材或模型（2026-11-27 使用者指示）**。缺少素材時先用暫用圖；等使用者明確同意後才執行：
    ```powershell
    .\.venv\Scripts\python -m wojak setup
 
@@ -79,7 +79,7 @@ GitHub 全新 clone 驗證（2026-11-27 13:40）：
    # 只下載 rembg u2net 模型（約 176 MB）
    .\.venv\Scripts\python -m wojak model download
    ```
-   模型會放在 `%USERPROFILE%\.rembg\models`。
+   模型會放在 `%USERPROFILE%\.rembg\models`。不要自動執行這些指令。
 5. 驗證指令：
    ```powershell
    .\.venv\Scripts\python -m unittest discover -s tests -t .
