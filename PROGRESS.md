@@ -6,8 +6,11 @@
 
 ## 目前狀態
 
-- 專案狀態：**已結案，等使用者實機試用**（D1～D9、K1～K6 全部完成）
+- 專案狀態：第一階段**已結案**（D1～D9、K1～K6）；2026-11-27 起進行 Bug 修正（P0→P2），12:00 開始
 - 已完成：規劃、排程、D1～D9、K1～K6（男聲備援、角色預設圖、表情標記、字幕設定、重新打包、結案）、README
+- 下一個要做：**P0-1**（`tools/build_exe.ps1` 路徑與 `.spec` 打包）
+- 清單：`BUGFIX_清單_2026-11-27.md`（詳細）＋下面「Kilo 工作清單」
+- GitHub：https://github.com/wahaha232/WojakVideoMaker（private，家用電腦可 clone/pull 接續）
 - 結案報告：`reports\結案報告_2026-11-26.md`
 - 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 會開介面並卡住。
 
@@ -15,7 +18,7 @@
 
 <!-- 使用者或 Claude 在這裡列給 Kilo 做的項目，Kilo 依序做，做完打勾 -->
 
-**完成批次（2026-11-26 起，規則見 `KILO_完成批次提示詞.md`）**：現在～14:00，18:00 起接續到完成。
+**完成批次（2026-11-26，規則見 `KILO_完成批次提示詞.md`）**：已完成。
 
 | 步驟 | 內容 | 狀態 |
 |---|---|---|
@@ -25,6 +28,29 @@
 | K4 | 「燒入底部字幕」設定，預設關閉（待處理 5） | ✅ |
 | K5 | 回歸測試＋重新打包 exe（待處理 6：exe 大小維持現狀） | ✅ |
 | K6 | D10 結案：README、結案報告、發 Telegram | ✅ |
+
+**Bug 修正批次（2026-11-27 起）**：12:00～14:00 施工，13:50 後不開始新項目；詳細內容見 `BUGFIX_清單_2026-11-27.md`。
+
+| 編號 | 項目 | 優先 | 狀態 |
+|---|---|---|---|
+| P0-1 | `tools/build_exe.ps1` 路徑修復、改用 `.spec` 打包 | P0 | ⬜ |
+| P0-2 | Windows subprocess 加 `CREATE_NO_WINDOW` | P0 | ⬜ |
+| P0-3 | `frames.txt` 路徑跳脫單引號 | P0 | ⬜ |
+| P0-4 | `AssetResolver` 移除類別層級 `lru_cache`、`Image.open` 用 `with` | P0 | ⬜ |
+| P1-1 | TTS 暫存檔原子寫入，避免競態 | P1 | ⬜ |
+| P1-2 | 白底去背改用獨立遮罩，避免洋紅誤刪 | P1 | ⬜ |
+| P1-3 | rembg 匯入搬到背景執行緒＋進度 | P1 | ⬜ |
+| P1-4 | 算圖取消機制、關閉不卡 60 秒、空路徑防呆 | P1 | ⬜ |
+| P1-5 | 預覽同步「燒入底部字幕」設定 | P1 | ⬜ |
+| P1-6 | 接上未存檔提醒 `ask_discard()` | P1 | ⬜ |
+| P1-7 | 試聽 job 清理、空 asset 不寫回 YAML | P1 | ⬜ |
+| P2-1 | 背景漸層快取 | P2 | ⬜ |
+| P2-2 | 關閉字幕時不重複存相同 PNG | P2 | ⬜ |
+| P2-3 | 封裝 `list_characters()`、`RETURNING id`、合併 UPDATE | P2 | ⬜ |
+| P2-4 | TTS 有限並行合成 | P2 | ⬜ |
+| P2-5 | gui_smoke 現場產生測試圖 | P2 | ⬜ |
+| P2-6 | 補 cutout／compose／render 單元測試 | P2 | ⬜ |
+| P2-7 | 零星清理（重複檢查、selftest 參數、過時註解） | P2 | ⬜ |
 
 ## 待使用者處理
 
@@ -43,6 +69,19 @@
 - 原 5 **字幕重複**：K4 完成「燒入底部字幕」設定，預設關閉；SRT 照常輸出。
 - 原 6 **exe 大小**：K5 依指示維持現狀（490.8 MB），報告已記錄。
 - 原 8 **排程**：2026-11-26 已改由 Kilo 執行，Claude 排程停用。
+
+## 跨電腦接續（GitHub）
+
+- 遠端：https://github.com/wahaha232/WojakVideoMaker（private）
+- 第一次在家用電腦：`git clone https://github.com/wahaha232/WojakVideoMaker.git`，再 `py -3.12 -m venv .venv`、`.\.venv\Scripts\python -m pip install -r requirements.txt`
+- 不進 git：`.venv`、`assets/library`、`assets/cache`、`output`、`tmp`、`dist`、`build`；家用電腦要自備素材庫（或依 PROGRESS 的同意範圍重新下載）與快取。
+- 接續流程：先 `git pull`，讀 `PROGRESS.md`、`BUGFIX_清單_2026-11-27.md`、`README.md`，從第一個未完成的 P0 開始；12:00～14:00 施工，13:50 後不開始新項目。
+- 驗證指令（用 `.venv`）：
+  - `.\.venv\Scripts\python -m unittest discover -s tests -t .`
+  - `.\.venv\Scripts\python tools\gui_smoke.py`
+  - `.\.venv\Scripts\python tools\gui_flow_test.py`
+  - `$env:WOJAK_HOME="D:\Claude\WojakVideoMaker"; .\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`
+- 兩台電腦不要同時修改：動工前先 `git pull`，收工 commit 後再 push；若 push 被拒，先 `git pull --rebase` 再推。
 
 ## 使用者同意紀錄
 
