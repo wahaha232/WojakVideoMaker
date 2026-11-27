@@ -6,13 +6,14 @@
 
 ## 目前狀態
 
-- 專案狀態：Bug 修正 P0～P2 **全部完成**（2026-11-27 家用 Kilo 接手；D1～D9、K1～K6 早已結案），等使用者驗收
+- 專案狀態：Bug 修正 P0～P2 **全部完成**（含原電腦補強），等使用者驗收
 - 已完成：規劃、排程、D1～D9、K1～K6、2026-11-27 的 P0-1～P2-7 共 18 項、README
-- 下一個要做：無（18 項皆完成並驗證）。建議使用者：從原電腦複製 `assets\library` 與 `%USERPROFILE%\.rembg\models` 後再實機試用
+- 下一個要做：無；18:00～18:55 再跑一次完整回歸並檢查殘留，19:00 後由家裡 PC 接手
+- 交接文件：`HANDOFF.md`（已完成／待完成／家裡接手步驟）
 - 清單：`BUGFIX_清單_2026-11-27.md`（詳細）＋下面「Kilo 工作清單」
-- GitHub：https://github.com/wahaha232/WojakVideoMaker（private，家用電腦可 clone/pull 接續；主分支 `master`）
+- GitHub：https://github.com/wahaha232/WojakVideoMaker（private，主分支 `master`）
 - 結案報告：`reports\結案報告_2026-11-26.md`
-- 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 會開介面並卡住。
+- 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 現在會 Exit 2，不再開介面卡住。
 
 ## Kilo 工作清單
 
@@ -217,3 +218,11 @@
 - 原電腦重跑：單元測試 **38 個通過（1 skip）**、gui_smoke **31 項通過**、gui_flow_test **10 項通過**、重新打包 exe（490.8 MB）＋`--selftest` **Exit Code 0**（32.08 秒 MP4）
 - 發現家中版本的 P1-1 併發測試在原電腦會出現 Windows `PermissionError`（`os.replace` 與讀取互卡）；已補上「同句鎖＋replace 重試」，commit `c291c32`，重跑全部通過
 - 專案狀態：**Bug 修正全部完成，等使用者實機試用**；無下一個工作項目
+
+### 2026-11-27（五）13:55 交接
+
+- 最後補強：exe `--selftest` 缺參數改為 4 秒內 Exit 2（不再開介面卡住）；重新算圖前清空舊 frames；新增取消中 TTS 與重算殘留測試
+- 單元測試 **40 個通過（1 skip）**；exe 重新打包後 selftest 仍 Exit 0
+- 建立 `HANDOFF.md`：列出已完成 18 項、待完成（僅驗證與使用者事項）、18:00～18:55 接續、19:00 家裡 PC 接手步驟
+- 排程：13:55 更新交接並 push；18:00～18:55 再回歸／檢查；18:55 收尾 push；19:00 後家裡 PC 接手
+- 待完成：無程式修正；只剩 rembg 模型／素材庫複製與使用者實機試聽
