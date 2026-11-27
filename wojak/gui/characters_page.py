@@ -154,9 +154,14 @@ class CharactersPage(QWidget):
         voice = self._voice(row)
         self.play_status.setText(f"產生試聽中（{voice}）……")
         job = _SpeakJob(self.sample.text().strip() or SAMPLE_TEXT, voice)
-        job.signals.done.connect(self._on_voice)
+        job.signals.done.connect(lambda wav, err, job=job: self._finish_job(job, wav, err))
         self._jobs.append(job)
         self.pool.start(job)
+
+    def _finish_job(self, job: "_SpeakJob", wav: str, err: str):
+        if job in self._jobs:
+            self._jobs.remove(job)
+        self._on_voice(wav, err)
 
     def _on_voice(self, wav: str, err: str):
         if err:
@@ -171,8 +176,13 @@ class CharactersPage(QWidget):
         data = yaml.safe_load(self.yaml_text)
         chars = data.get("characters", {})
         for r, key in enumerate(self.script.characters):
+            asset = self.table.cellWidget(r, 2).text().strip()
+            if not asset:
+                QMessageBox.warning(self, "素材不能空白",
+                                    f"角色「{key}」的素材不能空白。\n請填角色名稱、#編號或圖檔路徑。")
+                return
             c = chars.setdefault(key, {})
-            c["asset"] = self.table.cellWidget(r, 2).text().strip()
+            c["asset"] = asset
             c["voice"] = self._voice(r)
             c["name"] = self.table.cellWidget(r, 1).text().strip() or key
         text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=200)

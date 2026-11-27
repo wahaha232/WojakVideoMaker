@@ -23,6 +23,7 @@ class PreviewPage(QWidget):
         self.script: Script | None = None
         self.cache: dict[int, QPixmap] = {}
         self.items: list[tuple[int, int | None]] = []   # (場景索引, 台詞索引或 None)
+        self.burn_subtitles = False                     # 與輸出頁「燒入底部字幕」同步
 
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self.show_row)
@@ -77,8 +78,20 @@ class PreviewPage(QWidget):
             img = compose.render_card(sc)
         else:
             img = compose.render_dialog_line(self.script, sc, j, resolver=self.resolver_factory())
-            img = draw_subtitle(img, sc.lines[j].text)
+            if self.burn_subtitles:
+                img = draw_subtitle(img, sc.lines[j].text)
         return QPixmap.fromImage(ImageQt(img.convert("RGBA")))
+
+    def set_burn_subtitles(self, on: bool) -> None:
+        """輸出頁勾選變動時同步；設定不同就清快取，讓預覽與 MP4 一致。"""
+        on = bool(on)
+        if on == self.burn_subtitles:
+            return
+        self.burn_subtitles = on
+        self.cache.clear()
+        row = self.list.currentRow()
+        if row >= 0:
+            self.show_row(row)
 
     def show_row(self, row: int):
         if not self.script or row < 0 or row >= len(self.items):

@@ -24,10 +24,13 @@ class ScriptPage(QWidget):
         super().__init__(parent)
         self.path: Path | None = None
         self.script: Script | None = None
+        self._dirty = False
+        self._loading = False
 
         self.editor = QPlainTextEdit()
         self.editor.setFont(QFont("Consolas", 11))
         self.editor.setPlaceholderText("把 ChatGPT / Gemini 產生的 YAML 劇情貼在這裡……")
+        self.editor.textChanged.connect(self._on_text_changed)
         self.editor.textChanged.connect(self._schedule_check)
         self._timer = QTimer(self, singleShot=True, interval=600, timeout=self.check)
 
@@ -80,11 +83,18 @@ class ScriptPage(QWidget):
     # ---- 檔案 ----
     def load_file(self, path: str | Path) -> None:
         self.path = Path(path)
-        self.editor.setPlainText(self.path.read_text(encoding="utf-8-sig"))
+        self._loading = True
+        try:
+            self.editor.setPlainText(self.path.read_text(encoding="utf-8-sig"))
+        finally:
+            self._loading = False
+        self._dirty = False
         self.file_label.setText(str(self.path))
         self.check()
 
     def open_dialog(self):
+        if self._dirty and not self.ask_discard():
+            return
         f, _ = QFileDialog.getOpenFileName(self, "開啟劇情", str(self.path.parent if self.path else EXAMPLES),
                                            "YAML 劇情 (*.yaml *.yml);;所有檔案 (*)")
         if f:
@@ -94,6 +104,7 @@ class ScriptPage(QWidget):
         if not self.path:
             return self.save_as()
         self.path.write_text(self.editor.toPlainText(), encoding="utf-8")
+        self._dirty = False
         self.file_label.setText(str(self.path))
 
     def save_as(self):
@@ -110,8 +121,7 @@ class ScriptPage(QWidget):
                 return None
         from ..library import Library
         with Library() as lib:
-            assets = [r[0] for r in lib.db.execute(
-                "SELECT character FROM assets WHERE hidden=0 GROUP BY character ORDER BY COUNT(*) DESC")]
+            assets = lib.list_characters(order_by_count=True)
         text = build_prompt(topic, assets=assets or None)
         QApplication.clipboard().setText(text)
         self.status.setText("提示詞已複製，貼到 ChatGPT / Gemini 後，把回覆複製回來按「從剪貼簿貼上」")
@@ -119,14 +129,22 @@ class ScriptPage(QWidget):
 
     def paste_clipboard(self):
         text = QApplication.clipboard().text()
-        if text.strip():
-            self.set_text(extract_yaml(text))
+        if not text.strip():
+            return
+        if self._dirty and not self.ask_discard():
+            return
+        self.set_text(extract_yaml(text))
 
     def set_text(self, text: str) -> None:
         self.editor.setPlainText(text)
+        self._dirty = True
         self.check()
 
     # ---- 檢查 ----
+    def _on_text_changed(self):
+        if not self._loading:
+            self._dirty = True
+
     def _schedule_check(self):
         self._timer.start()
 
@@ -165,4 +183,8 @@ class ScriptPage(QWidget):
         return s
 
     def ask_discard(self) -> bool:
-        return QMessageBox.question(self, "確認", "目前的劇情還沒存檔，確定要覆蓋嗎？") == QMessageBox.Yes
+        return QMessageBox.question(self, "確認", "目前的劇情還沒存檔，確定要繼續（未存檔的修改會消失）嗎？") == QMessageBox.Yes
+
+    def maybe_discard(self) -> bool:
+        """有未存檔修改時詢問；回傳 True 表示可以繼續（存檔或使用者同意放棄）。"""
+        return True if not self._dirty else self.ask_discard()

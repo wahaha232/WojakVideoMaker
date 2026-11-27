@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 MODEL = "u2net"
 _session = None
@@ -20,22 +20,22 @@ def has_transparency(img: Image.Image) -> bool:
 
 
 def remove_white_background(img: Image.Image, threshold: int = 245) -> Image.Image:
-    """從四邊開始把相連的白色區域變透明（不會把臉內部的白色挖掉）。"""
+    """從四邊開始把相連的白色區域變透明（不會把臉內部的白色挖掉）。
+
+    只在獨立的灰階遮罩上 floodfill（128 = 背景），完全不改原圖顏色，
+    所以角色內部剛好有洋紅 (255, 0, 255) 時也不會被誤刪。
+    """
     rgb = img.convert("RGB")
     w, h = rgb.size
-    # 用 floodfill 從四角與邊緣標記背景
-    marker = rgb.copy()
-    key = (255, 0, 255)
-    from PIL import ImageDraw
     gray = rgb.convert("L")
     mask_white = gray.point(lambda v: 255 if v >= threshold else 0)
     seeds = [(x, 0) for x in range(0, w, max(1, w // 40))] + [(x, h - 1) for x in range(0, w, max(1, w // 40))] + \
             [(0, y) for y in range(0, h, max(1, h // 40))] + [(w - 1, y) for y in range(0, h, max(1, h // 40))]
     for s in seeds:
-        if mask_white.getpixel(s) == 255 and marker.getpixel(s) != key:
-            ImageDraw.floodfill(marker, s, key, thresh=255 - threshold + 10)
-    diff = ImageChops.difference(marker, Image.new("RGB", (w, h), key)).convert("L")
-    alpha = diff.point(lambda v: 0 if v == 0 else 255).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
+        if mask_white.getpixel(s) == 255:
+            ImageDraw.floodfill(mask_white, s, 128, thresh=0)
+    alpha = mask_white.point(lambda v: 0 if v == 128 else 255)
+    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
     out = img.convert("RGBA")
     out.putalpha(alpha)
     return out
@@ -52,8 +52,9 @@ def remove_background_ai(img: Image.Image) -> Image.Image:
 def cutout(src: str | Path, dest: str | Path, method: str = "auto") -> str:
     """去背後存成 PNG，回傳實際使用的方法：keep / white / ai。
     auto：原本就透明就不動；白底比例高就用白底轉透明；否則用 rembg。"""
-    img = Image.open(src)
-    img.load()
+    with Image.open(src) as im:
+        im.load()
+        img = im.copy()
     dest = Path(dest)
     if method == "auto":
         if has_transparency(img):

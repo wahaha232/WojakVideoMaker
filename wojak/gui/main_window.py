@@ -1,4 +1,4 @@
-"""主視窗：劇情、角色設定、素材庫、預覽、輸出五個分頁（D5 先做前兩個）。"""
+"""主視窗：劇情、角色設定、素材庫、預覽、輸出五個分頁。"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -32,6 +32,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.preview_page, "預覽")
         self.output_page = OutputPage()
         self.tabs.addTab(self.output_page, "輸出")
+        self.preview_page.set_burn_subtitles(self.output_page.burn_subtitles.isChecked())
+        self.output_page.burn_subtitles.toggled.connect(self.preview_page.set_burn_subtitles)
         self.setCentralWidget(self.tabs)
 
         self.script_page.script_changed.connect(self._on_script)
@@ -62,9 +64,15 @@ class MainWindow(QMainWindow):
         self.preview_page.set_script(self.script_page.script)
 
     def closeEvent(self, e):
+        if not self.script_page.maybe_discard():
+            e.ignore()
+            return
         w = self.output_page.worker
         if w and w.isRunning():
-            w.wait(60000)
+            w.cancel()                      # 先請背景算圖中止，最多等 8 秒，不再卡 60 秒
+            if not w.wait(8000):
+                w.terminate()
+                w.wait(1000)
         if self._resolver:
             self._resolver.close()
         self.library_page.close()
@@ -81,9 +89,13 @@ def run(argv=None) -> int:
     w.show()
     args = argv or sys.argv
     if "--selftest" in args:
-        out = Path(args[args.index("--selftest") + 1])
-        from PySide6.QtCore import QTimer
-        QTimer.singleShot(1000, lambda: _selftest(app, w, out))
+        idx = args.index("--selftest")
+        if idx + 1 < len(args):
+            out = Path(args[idx + 1])
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(1000, lambda: _selftest(app, w, out))
+        else:
+            print("--selftest 需要輸出資料夾參數，例如：--selftest tmp\\exe_selftest", file=sys.stderr)
     return app.exec()
 
 

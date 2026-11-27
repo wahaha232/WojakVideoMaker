@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSize, Qt, QThread, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                               QPushButton, QSplitter, QVBoxLayout, QWidget)
+                               QProgressDialog, QPushButton, QSplitter, QVBoxLayout, QWidget)
 
 from ..library import Library
 from ..script import EMOTIONS
@@ -39,12 +39,47 @@ class ImportDialog(QDialog):
         form.addRow(bb)
 
 
+class ImportWorker(QThread):
+    """背景匯入＋去背，避免 rembg（首次推論／下載模型）凍結主視窗。"""
+    progress = Signal(int, int)
+    results = Signal(list)
+
+    def __init__(self, files: list[str], character: str, emotion: str, tags: str, method: str, parent=None):
+        super().__init__(parent)
+        self.files, self.character, self.emotion = files, character, emotion
+        self.tags, self.method = tags, method
+
+    def run(self):
+        from ..library import Library
+        out: list[str] = []
+        lib = None
+        try:
+            lib = Library()                      # 背景執行緒自己的 SQLite 連線
+            for i, f in enumerate(self.files, 1):
+                if self.isInterruptionRequested():
+                    out.append("（已取消）")
+                    break
+                try:
+                    aid, used = lib.import_image(f, self.character, self.emotion, self.tags, self.method)
+                    out.append(f"#{aid}（{used}）{Path(f).name}")
+                except Exception as e:
+                    out.append(f"失敗：{Path(f).name}：{e}")
+                self.progress.emit(i, len(self.files))
+        finally:
+            if lib:
+                lib.close()
+        self.results.emit(out)
+
+
 class LibraryPage(QWidget):
     library_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.lib = Library()
+        self.import_worker: ImportWorker | None = None
+        self._import_dialog: QProgressDialog | None = None
+        self._import_show_message = False
 
         self.keyword = QLineEdit()
         self.keyword.setPlaceholderText("關鍵字（檔名、角色、標籤，可用空白分隔多個）")
@@ -131,7 +166,7 @@ class LibraryPage(QWidget):
         self.search()
 
     def characters(self) -> list[str]:
-        return [r[0] for r in self.lib.db.execute("SELECT DISTINCT character FROM assets ORDER BY character")]
+        return self.lib.list_characters(include_hidden=True)
 
     def reload_characters(self):
         cur = self.character.currentData()
@@ -235,22 +270,49 @@ class LibraryPage(QWidget):
         self.search()
         self.library_changed.emit()
 
-    def import_files(self, files: list[str], character: str, emotion: str, tags: str, method: str) -> list[str]:
-        results = []
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            for f in files:
-                try:
-                    aid, used = self.lib.import_image(f, character, emotion, tags, method)
-                    results.append(f"#{aid}（{used}）{Path(f).name}")
-                except Exception as e:
-                    results.append(f"失敗：{Path(f).name}：{e}")
-        finally:
-            QApplication.restoreOverrideCursor()
+    def import_files(self, files: list[str], character: str, emotion: str, tags: str, method: str,
+                     show_message: bool = False) -> ImportWorker | None:
+        """背景匯入；回傳 worker 方便測試／呼叫端等待。匯入期間主視窗仍可操作。"""
+        if not files:
+            return None
+        if self.import_worker and self.import_worker.isRunning():
+            return self.import_worker
+        worker = ImportWorker(files, character, emotion, tags, method, self)
+        dialog = QProgressDialog(f"匯入 {len(files)} 張圖片（去背中）……", "取消", 0, len(files), self)
+        dialog.setWindowTitle("匯入圖片")
+        dialog.setWindowModality(Qt.WindowModal)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+        dialog.setValue(0)
+        worker.progress.connect(lambda done, _total: dialog.setValue(done))
+        dialog.canceled.connect(worker.requestInterruption)
+        worker.results.connect(self._import_done)
+        worker.finished.connect(self._import_finished)
+        self.import_worker = worker
+        self._import_dialog = dialog
+        self._import_show_message = show_message
+        dialog.show()
+        worker.start()
+        return worker
+
+    def _import_done(self, results: list[str]):
         self.reload_characters()
         self.search()
         self.library_changed.emit()
-        return results
+        if self._import_show_message:
+            QMessageBox.information(self, "匯入結果", "\n".join(results))
+            self._import_show_message = False
+
+    def _import_finished(self):
+        if self._import_dialog:
+            self._import_dialog.close()
+            self._import_dialog.deleteLater()
+            self._import_dialog = None
+        worker = self.import_worker
+        self.import_worker = None
+        if worker:
+            worker.deleteLater()
 
     def import_dialog(self):
         files, _ = QFileDialog.getOpenFileNames(self, "選擇圖片", "", "圖片 (*.png *.jpg *.jpeg *.webp *.gif)")
@@ -259,9 +321,11 @@ class LibraryPage(QWidget):
         dlg = ImportDialog(files, self.characters(), self)
         if dlg.exec() != QDialog.Accepted or not dlg.character.currentText().strip():
             return
-        res = self.import_files(files, dlg.character.currentText().strip(), dlg.emotion.currentText(),
-                                dlg.tags.text(), dlg.method.currentData())
-        QMessageBox.information(self, "匯入結果", "\n".join(res))
+        self.import_files(files, dlg.character.currentText().strip(), dlg.emotion.currentText(),
+                          dlg.tags.text(), dlg.method.currentData(), show_message=True)
 
     def close(self):
+        if self.import_worker and self.import_worker.isRunning():
+            self.import_worker.requestInterruption()
+            self.import_worker.wait(3000)
         self.lib.close()

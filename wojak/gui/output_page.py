@@ -5,12 +5,14 @@ from .. import paths
 
 import os
 import re
+import shutil
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QThread, Signal
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
-                               QProgressBar, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                               QPlainTextEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from ..script import Script
 
@@ -27,21 +29,28 @@ class RenderWorker(QThread):
     progress = Signal(int, int)
     finished_ok = Signal(str)
     failed = Signal(str)
+    cancelled = Signal()
 
     def __init__(self, script: Script, out_dir: Path, burn_subtitles: bool = False):
         super().__init__()
         self.script, self.out_dir = script, out_dir
         self.burn_subtitles = burn_subtitles
+        self.cancel_event = threading.Event()
+
+    def cancel(self):
+        self.cancel_event.set()
 
     def run(self):
         from ..assets import AssetResolver
-        from ..render import render_video
+        from ..render import RenderCancelled, render_video
         resolver = AssetResolver()   # 這個執行緒自己的 SQLite 連線
         try:
             mp4 = render_video(self.script, self.out_dir, log=self.log.emit,
                                progress=lambda a, b: self.progress.emit(a, b), resolver=resolver,
-                               burn_subtitles=self.burn_subtitles)
+                               burn_subtitles=self.burn_subtitles, cancel_event=self.cancel_event)
             self.finished_ok.emit(str(mp4))
+        except RenderCancelled:
+            self.cancelled.emit()
         except Exception as e:
             self.failed.emit(str(e))
         finally:
@@ -62,6 +71,9 @@ class OutputPage(QWidget):
         btn_browse.clicked.connect(self.browse)
         self.btn_render = QPushButton("開始算圖")
         self.btn_render.clicked.connect(self.start)
+        self.btn_cancel = QPushButton("取消算圖")
+        self.btn_cancel.clicked.connect(self.cancel)
+        self.btn_cancel.setEnabled(False)
         self.btn_open = QPushButton("開啟輸出資料夾")
         self.btn_open.clicked.connect(self.open_folder)
         self.btn_open.setEnabled(False)
@@ -92,6 +104,7 @@ class OutputPage(QWidget):
         row.addWidget(btn_browse)
         row2 = QHBoxLayout()
         row2.addWidget(self.btn_render)
+        row2.addWidget(self.btn_cancel)
         row2.addWidget(self.bar, 1)
         row2.addWidget(self.burn_subtitles)
         row2.addWidget(self.btn_open)
@@ -128,18 +141,61 @@ class OutputPage(QWidget):
     def start(self):
         if not self.script or (self.worker and self.worker.isRunning()):
             return
+        text = self.out_dir.text().strip()
+        if not text:
+            self.status.setText("<span style='color:#c0392b'>請先選擇輸出資料夾</span>")
+            QMessageBox.warning(self, "輸出資料夾", "輸出資料夾不能空白，請先選擇資料夾。")
+            return
+        out = Path(text)
+        try:
+            out.mkdir(parents=True, exist_ok=True)
+            probe = out / ".write_test"
+            probe.write_bytes(b"")
+            probe.unlink()
+        except OSError as e:
+            self.status.setText(f"<span style='color:#c0392b'>輸出資料夾無法寫入：{e}</span>")
+            QMessageBox.warning(self, "輸出資料夾", f"無法寫入這個資料夾：\n{out}\n\n{e}")
+            return
         self.logbox.clear()
         self.bar.setRange(0, 1)
         self.bar.setValue(0)
         self.btn_render.setEnabled(False)
+        self.btn_cancel.setEnabled(True)
         self.btn_open.setEnabled(False)
         self.status.setText("算圖中……")
-        self.worker = RenderWorker(self.script, Path(self.out_dir.text()), self.burn_subtitles.isChecked())
+        self.worker = RenderWorker(self.script, out, self.burn_subtitles.isChecked())
         self.worker.log.connect(self.logbox.appendPlainText)
         self.worker.progress.connect(self._on_progress)
         self.worker.finished_ok.connect(self._on_done)
         self.worker.failed.connect(self._on_failed)
+        self.worker.cancelled.connect(self._on_cancelled)
         self.worker.start()
+
+    def cancel(self):
+        if self.worker and self.worker.isRunning():
+            self.worker.cancel()
+            self.btn_cancel.setEnabled(False)
+            self.status.setText("取消中……")
+
+    @staticmethod
+    def _cleanup_partial(folder: Path):
+        for name in ("frames", "frames.txt", "audio.wav", "subtitles.srt"):
+            p = folder / name
+            if p.is_dir():
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                p.unlink(missing_ok=True)
+        for p in folder.glob(".*.tmp.mp4"):
+            p.unlink(missing_ok=True)
+
+    def _on_cancelled(self):
+        self._cleanup_partial(Path(self.out_dir.text().strip() or "."))
+        self.status.setText("已取消算圖（未留下半成品）")
+        self.bar.setRange(0, 1)
+        self.bar.setValue(0)
+        self.btn_render.setEnabled(self.script is not None)
+        self.btn_cancel.setEnabled(False)
+        self.btn_open.setEnabled(bool(self.last_mp4))
 
     def _on_progress(self, done: int, total: int):
         self.bar.setRange(0, total)
@@ -149,6 +205,7 @@ class OutputPage(QWidget):
         self.last_mp4 = mp4
         self.status.setText(f"<span style='color:#27ae60'>完成</span>：{mp4}")
         self.btn_render.setEnabled(self.script is not None)
+        self.btn_cancel.setEnabled(False)
         self.btn_open.setEnabled(True)
         folder = Path(mp4).parent
         if (folder / "thumbnail.jpg").exists():
@@ -162,6 +219,7 @@ class OutputPage(QWidget):
         self.status.setText(f"<span style='color:#c0392b'>失敗</span>：{err}")
         self.logbox.appendPlainText("失敗：" + err)
         self.btn_render.setEnabled(self.script is not None)
+        self.btn_cancel.setEnabled(False)
 
     def open_folder(self):
         if self.last_mp4:
