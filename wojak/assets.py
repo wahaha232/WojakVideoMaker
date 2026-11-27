@@ -15,7 +15,6 @@ from . import paths
 
 import hashlib
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image
@@ -53,10 +52,9 @@ def find_asset(lib: Library | None, asset: str, emotion: str, seed: str = "") ->
     if lib is None:
         return None, False
     name = a.lower()
-    if lib is not None:
-        default = lib.character_default(name)
-        if default is not None:
-            return default, default.emotion == emotion
+    default = lib.character_default(name)
+    if default is not None:
+        return default, default.emotion == emotion
     seed = seed or name
     for emo, exact in ((emotion, True), ("neutral", False)):
         c = lib.query(character=name, emotion=emo, limit=500)
@@ -86,23 +84,40 @@ def fit_to_box(img: Image.Image, box=BOX) -> Image.Image:
 
 
 class AssetResolver:
+    CACHE_SIZE = 256
+
     def __init__(self, root: Path = ROOT, use_library: bool = True):
         self.lib = Library(root) if use_library and (root / "library.db").exists() else None
         self.report: dict[tuple[str, str], Resolved] = {}
+        # 每個 resolver 自己的快取；不要用類別層級的 @lru_cache（會把 self 留在類別層級，
+        # 舊的 resolver 與圖片無法回收）。
+        self._cache: dict[tuple[str, str, str], Image.Image] = {}
 
     def close(self):
         if self.lib:
             self.lib.close()
 
-    @lru_cache(maxsize=256)
+    def _remember(self, key: tuple[str, str, str], img: Image.Image) -> Image.Image:
+        if len(self._cache) >= self.CACHE_SIZE:
+            self._cache.pop(next(iter(self._cache)))
+        self._cache[key] = img
+        return img
+
     def character_image(self, asset: str, emotion: str, seed: str = "") -> Image.Image:
+        key = (asset, emotion, seed)
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
         found, exact = find_asset(self.lib, asset, emotion, seed)
         if isinstance(found, Asset):
-            img = Image.open(found.path(self.lib.root))
+            with Image.open(found.path(self.lib.root)) as img:
+                out = fit_to_box(img)
             self.report[(asset, emotion)] = Resolved("library", f"#{found.id} {found.file}", exact)
-            return fit_to_box(img)
+            return self._remember(key, out)
         if isinstance(found, Path):
+            with Image.open(found) as img:
+                out = fit_to_box(img)
             self.report[(asset, emotion)] = Resolved("file", str(found), True)
-            return fit_to_box(Image.open(found))
+            return self._remember(key, out)
         self.report[(asset, emotion)] = Resolved("placeholder", "素材庫找不到，用暫用圖", False)
-        return placeholder.character_image(asset, emotion, CACHE_DIR)
+        return self._remember(key, placeholder.character_image(asset, emotion, CACHE_DIR))

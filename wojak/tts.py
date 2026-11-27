@@ -5,13 +5,16 @@
 """
 from __future__ import annotations
 
-from . import paths
+from . import paths, proc
 
 import asyncio
 import hashlib
 import json
+import os
 import subprocess
+import threading
 import time
+import uuid
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,36 +77,53 @@ def speak(text: str, voice: str, cache_dir: Path = CACHE_DIR) -> Speech:
     key = hashlib.sha1(f"{voice}\n{text}".encode("utf-8")).hexdigest()[:16]
     wav = cache_dir / f"{key}.wav"
     meta = cache_dir / f"{key}.json"
-    mp3 = cache_dir / f"{key}.mp3"
     used_voice = voice
     marks: list[dict] | None = None
     if wav.exists() and meta.exists():
-        raw = json.loads(meta.read_text(encoding="utf-8"))
+        try:
+            raw = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = None
         if isinstance(raw, dict):                      # 新版：記錄實際使用的聲音
             marks = raw.get("marks", [])
             used_voice = raw.get("voice", voice)
-        else:                                          # 舊版：只有 marks 陣列
+        elif isinstance(raw, list):                    # 舊版：只有 marks 陣列
             marks = raw
     if marks is None:
-        # edge-tts 偶爾會沒回傳音訊（重試通常就好）；另外實測有少數「聲音＋文字」組合固定失敗
-        # （例：zh-TW-YunJheNeural 念「領薪水」），這種情況只能改字或換聲音。
+        # 同一個 key 可能被多個執行緒同時產生（算圖＋試聽）；先寫到各自的暫存檔，
+        # 完成後再用 os.replace() 原子替換，避免讀到寫到一半的檔案。
+        token = f"{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}"
+        tmp_mp3 = cache_dir / f"{key}.{token}.tmp.mp3"
+        tmp_wav = cache_dir / f"{key}.{token}.tmp.wav"
+        tmp_meta = cache_dir / f"{key}.{token}.tmp.json"
         try:
-            marks = _synthesize_retry(text, voice, mp3)
-        except Exception:
-            if voice != YUNJHE_VOICE:
-                raise
+            # edge-tts 偶爾會沒回傳音訊（重試通常就好）；另外實測有少數「聲音＋文字」組合固定失敗
+            # （例：zh-TW-YunJheNeural 念「領薪水」），這種情況只能改字或換聲音。
             try:
-                marks = _synthesize_retry(text, FALLBACK_VOICE, mp3)
-                used_voice = FALLBACK_VOICE
-            except Exception as fallback_err:
-                raise RuntimeError(f"配音失敗（聲音 {voice} 重試 {RETRIES} 次，備援 {FALLBACK_VOICE} 也失敗）："
-                                   f"台詞「{text}」。請確認網路連線。") from fallback_err
-        if not mp3.exists() or mp3.stat().st_size == 0:
-            raise RuntimeError(f"配音失敗（聲音 {used_voice}）：沒有收到音訊")
-        subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(mp3),
-                        "-ac", "1", "-ar", str(SAMPLE_RATE), "-sample_fmt", "s16", str(wav)], check=True)
-        mp3.unlink()
-        meta.write_text(json.dumps({"voice": used_voice, "marks": marks}, ensure_ascii=False), encoding="utf-8")
+                marks = _synthesize_retry(text, voice, tmp_mp3)
+            except Exception:
+                if voice != YUNJHE_VOICE:
+                    raise
+                try:
+                    marks = _synthesize_retry(text, FALLBACK_VOICE, tmp_mp3)
+                    used_voice = FALLBACK_VOICE
+                except Exception as fallback_err:
+                    raise RuntimeError(f"配音失敗（聲音 {voice} 重試 {RETRIES} 次，備援 {FALLBACK_VOICE} 也失敗）："
+                                       f"台詞「{text}」。請確認網路連線。") from fallback_err
+            if not tmp_mp3.exists() or tmp_mp3.stat().st_size == 0:
+                raise RuntimeError(f"配音失敗（聲音 {used_voice}）：沒有收到音訊")
+            subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(tmp_mp3),
+                            "-ac", "1", "-ar", str(SAMPLE_RATE), "-sample_fmt", "s16", str(tmp_wav)], check=True,
+                           **proc.no_window_kwargs())
+            # wav 先就緒，最後才發布 json；讀取端只要看到 json 就一定有完整的 wav。
+            os.replace(tmp_wav, wav)
+            tmp_mp3.unlink(missing_ok=True)
+            tmp_meta.write_text(json.dumps({"voice": used_voice, "marks": marks}, ensure_ascii=False),
+                                encoding="utf-8")
+            os.replace(tmp_meta, meta)
+        finally:
+            for p in (tmp_mp3, tmp_wav, tmp_meta):
+                p.unlink(missing_ok=True)
     dur = wav_duration(wav)
     sentences = []
     for m in marks:  # 時間單位是 100 奈秒

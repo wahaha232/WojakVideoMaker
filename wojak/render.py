@@ -7,15 +7,19 @@
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
 from PIL import Image, ImageDraw
 
-from . import compose, tts
+from . import compose, proc, tts
 from .script import Script
 
 FPS = 30
@@ -28,6 +32,10 @@ class Segment:
     image: Path
     start: float
     end: float
+
+
+class RenderCancelled(Exception):
+    """使用者中途取消算圖。"""
 
 
 def draw_subtitle(img: Image.Image, text: str) -> Image.Image:
@@ -51,6 +59,11 @@ def draw_subtitle(img: Image.Image, text: str) -> Image.Image:
     return img.convert("RGB")
 
 
+def concat_path(path: Path) -> str:
+    """FFmpeg concat 清單裡的路徑：統一向斜線，並依 concat 規則跳脫單引號。"""
+    return path.resolve().as_posix().replace("'", "'\\''")
+
+
 def srt_time(t: float) -> str:
     ms = int(round(t * 1000))
     h, ms = divmod(ms, 3600_000)
@@ -61,14 +74,19 @@ def srt_time(t: float) -> str:
 
 def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None] = print,
                  progress: Callable[[int, int], None] | None = None, resolver=None,
-                 burn_subtitles: bool = False) -> Path:
+                 burn_subtitles: bool = False, cancel_event: threading.Event | None = None) -> Path:
     """progress(完成步數, 總步數)：每個字卡、每句台詞各一步，最後 FFmpeg 一步。
     resolver：素材查找器（背景執行緒要傳自己建立的，SQLite 連線不能跨執行緒）。
     burn_subtitles：是否把台詞燒成底部字幕；關閉時對話框仍顯示台詞，SRT 照常輸出。
+    cancel_event：設定後會在每句台詞前、合成前與 FFmpeg 執行中檢查並中止。
     字卡本來就會顯示文字，不會另外加底部字幕。"""
     out = Path(out_dir)
     total_steps = sum(1 if s.type == "card" else len(s.lines) for s in script.scenes) + 1
     step = 0
+
+    def check_cancel():
+        if cancel_event is not None and cancel_event.is_set():
+            raise RenderCancelled("已取消算圖")
 
     def tick():
         nonlocal step
@@ -83,7 +101,34 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
     cues: list[tuple[float, float, str]] = []
     t = 0.0
 
+    # 先並行產生所有配音（最多 3 句），網路延遲不再逐句線性疊加；
+    # 時間軸與 SRT 仍照原順序在下面組裝。
+    jobs = [(i, j, line.text, script.characters[line.who].voice)
+            for i, scene in enumerate(script.scenes, 1) if scene.type == "dialog"
+            for j, line in enumerate(scene.lines, 1)]
+    speeches: dict[tuple[int, int], tts.Speech] = {}
+    if jobs:
+        log(f"配音中（{len(jobs)} 句，最多 3 句並行）……")
+        check_cancel()
+        workers = min(3, len(jobs))
+        ex = ThreadPoolExecutor(max_workers=workers)
+        futures = [ex.submit(tts.speak, text, voice) for _i, _j, text, voice in jobs]
+        try:
+            for fut, (i, j, _text, _voice) in zip(futures, jobs):
+                while not fut.done():
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise RenderCancelled("已取消算圖")
+                    time.sleep(0.05)
+                speeches[(i, j)] = fut.result()
+        except BaseException:
+            for f in futures:
+                f.cancel()
+            ex.shutdown(wait=False, cancel_futures=True)
+            raise
+        ex.shutdown(wait=True)
+
     for i, scene in enumerate(script.scenes, 1):
+        check_cancel()
         if scene.type == "card":
             p = frames_dir / f"scene{i:02d}.png"
             compose.render_card(scene).save(p)
@@ -94,21 +139,32 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
             tick()
             continue
         for j, line in enumerate(scene.lines, 1):
+            check_cancel()
             ch = script.characters[line.who]
-            sp = tts.speak(line.text, ch.voice)
+            sp = speeches[(i, j)]
             if sp.voice_used and sp.voice_used != ch.voice:
                 log(f"場景 {i} 第 {j} 句（{ch.name}）改用備援聲音 {sp.voice_used}（原 {ch.voice} 失敗）")
             base = compose.render_dialog_line(script, scene, j - 1, resolver=resolver)
             line_len = LEAD_IN + sp.duration + LINE_GAP
             # 字幕逐句：每句從自己的開始到下一句開始（最後一句到這行結束）
             sents = sp.sentences
-            for k, (s_start, _s_end, s_text) in enumerate(sents):
-                seg_start = t if k == 0 else t + LEAD_IN + s_start
-                seg_end = t + LEAD_IN + sents[k + 1][0] if k + 1 < len(sents) else t + line_len
-                p = frames_dir / f"scene{i:02d}_line{j:02d}_{k + 1:02d}.png"
-                (draw_subtitle(base, s_text) if burn_subtitles else base).save(p)
-                segments.append(Segment(p, seg_start, seg_end))
-                cues.append((t + LEAD_IN + s_start, min(seg_end, t + LEAD_IN + _s_end + 0.3), s_text))
+            if burn_subtitles:
+                for k, (s_start, _s_end, s_text) in enumerate(sents):
+                    seg_start = t if k == 0 else t + LEAD_IN + s_start
+                    seg_end = t + LEAD_IN + sents[k + 1][0] if k + 1 < len(sents) else t + line_len
+                    p = frames_dir / f"scene{i:02d}_line{j:02d}_{k + 1:02d}.png"
+                    draw_subtitle(base, s_text).save(p)
+                    segments.append(Segment(p, seg_start, seg_end))
+                    cues.append((t + LEAD_IN + s_start, min(seg_end, t + LEAD_IN + _s_end + 0.3), s_text))
+            else:
+                # 不燒字幕時整句只有一張圖，不需為每個 sentence 重複存相同的 PNG
+                p = frames_dir / f"scene{i:02d}_line{j:02d}.png"
+                base.save(p)
+                segments.append(Segment(p, t, t + line_len))
+                for k, (s_start, _s_end, s_text) in enumerate(sents):
+                    seg_start = t if k == 0 else t + LEAD_IN + s_start
+                    seg_end = t + LEAD_IN + sents[k + 1][0] if k + 1 < len(sents) else t + line_len
+                    cues.append((t + LEAD_IN + s_start, min(seg_end, t + LEAD_IN + _s_end + 0.3), s_text))
             audio += [("silence", LEAD_IN), ("wav", sp.wav), ("silence", LINE_GAP)]
             log(f"場景 {i} 第 {j} 句（{ch.name}）配音 {sp.duration:.2f} 秒，字幕 {len(sents)} 段")
             t += line_len
@@ -128,23 +184,42 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
     rows = []
     for seg in segments:
         f0, f1 = round(seg.start * FPS), round(seg.end * FPS)
-        rows.append(f"file '{seg.image.resolve().as_posix()}'\nduration {(f1 - f0) / FPS:.6f}\n")
-    rows.append(f"file '{segments[-1].image.resolve().as_posix()}'\n")  # concat 格式要求最後一張再列一次
+        rows.append(f"file '{concat_path(seg.image)}'\nduration {(f1 - f0) / FPS:.6f}\n")
+    rows.append(f"file '{concat_path(segments[-1].image)}'\n")  # concat 格式要求最後一張再列一次
     lst.write_text("".join(rows), encoding="utf-8")
 
     title = re.sub(r'[\\/:*?"<>|\s]+', "_", script.title).strip("_") or out.name
     mp4 = out / f"{title}.mp4"
+    tmp_mp4 = out / f".{title}.tmp.mp4"      # 先寫暫存檔，成功才換成正式檔（取消不留半成品）
     cmd = [tts.ffmpeg_exe(), "-y", "-loglevel", "error",
            "-f", "concat", "-safe", "0", "-i", str(lst),
            "-i", str(wav_path),
            "-vf", f"fps={FPS},format=yuv420p",
            "-c:v", "libx264", "-preset", "medium", "-tune", "stillimage", "-crf", "20",
            "-c:a", "aac", "-b:a", "160k",
-           "-t", f"{t:.3f}", "-movflags", "+faststart", str(mp4)]
+           "-t", f"{t:.3f}", "-movflags", "+faststart", str(tmp_mp4)]
     log("FFmpeg 合成中……")
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if r.returncode != 0:
-        raise RuntimeError(f"FFmpeg 失敗：{r.stderr.strip()[-800:]}")
+    check_cancel()
+    proc_ff = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                               encoding="utf-8", errors="replace", **proc.no_window_kwargs())
+    while True:
+        try:
+            _out, err = proc_ff.communicate(timeout=0.2)
+            break
+        except subprocess.TimeoutExpired:
+            if cancel_event is not None and cancel_event.is_set():
+                proc_ff.terminate()
+                try:
+                    proc_ff.wait(3)
+                except subprocess.TimeoutExpired:
+                    proc_ff.kill()
+                    proc_ff.wait()
+                tmp_mp4.unlink(missing_ok=True)
+                raise RenderCancelled("已取消算圖")
+    if proc_ff.returncode != 0:
+        tmp_mp4.unlink(missing_ok=True)
+        raise RuntimeError(f"FFmpeg 失敗：{(err or '').strip()[-800:]}")
+    os.replace(tmp_mp4, mp4)
     from .publish import write_upload_info
     thumb, info = write_upload_info(script, out, resolver)
     log(f"縮圖：{thumb}　上傳文字：{info}")

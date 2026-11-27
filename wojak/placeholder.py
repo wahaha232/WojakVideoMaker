@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -119,7 +120,8 @@ def character_image(asset: str, emotion: str, cache_dir: Path) -> Image.Image:
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{asset.lower()}_{emotion}.png"
     if path.exists():
-        return Image.open(path).convert("RGBA")
+        with Image.open(path) as img:
+            return img.convert("RGBA")
     img = draw_character(asset, emotion)
     img.save(path)
     return img
@@ -134,31 +136,40 @@ BACKGROUNDS = {
 }
 
 
-def draw_background(name: str | None, size: tuple[int, int]) -> Image.Image:
-    """暫用背景：兩色漸層加上簡單的地面／窗戶。name 是圖檔路徑時直接讀圖。"""
+@lru_cache(maxsize=16)
+def _background(name: str, size: tuple[int, int]) -> Image.Image:
+    """畫一次就快取；回傳的是快取本體，呼叫端一律取 .copy()。"""
     w, h = size
-    if name and Path(name).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and Path(name).exists():
-        return Image.open(name).convert("RGB").resize(size, Image.LANCZOS)
-    top, bottom = BACKGROUNDS.get((name or "default").lower(), BACKGROUNDS["default"])
+    top, bottom = BACKGROUNDS.get(name, BACKGROUNDS["default"])
     img = Image.new("RGB", size)
-    d = ImageDraw.Draw(img)
+    grad = Image.new("RGB", (1, h))
+    gd = ImageDraw.Draw(grad)
     for y in range(h):
         t = y / (h - 1)
-        d.line((0, y, w, y), fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
-    key = (name or "default").lower()
-    if key == "office":
+        gd.point((0, y), fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
+    img.paste(grad.resize((w, h), Image.NEAREST))
+    d = ImageDraw.Draw(img)
+    if name == "office":
         for x in range(160, w, 420):
             d.rectangle((x, 140, x + 260, 460), fill=(170, 210, 240), outline=(110, 120, 130), width=10)
         d.rectangle((0, int(h * 0.78), w, h), fill=(120, 110, 100))
-    elif key == "home":
+    elif name == "home":
         d.rectangle((0, int(h * 0.75), w, h), fill=(150, 110, 80))
         d.rectangle((w - 520, 160, w - 200, 480), fill=(190, 225, 245), outline=(120, 90, 60), width=12)
-    elif key == "street":
+    elif name == "street":
         d.rectangle((0, int(h * 0.72), w, h), fill=(70, 72, 78))
         for x in range(0, w, 240):
             d.rectangle((x + 40, int(h * 0.86), x + 160, int(h * 0.88)), fill=(230, 230, 230))
-    elif key == "night":
+    elif name == "night":
         for i in range(60):
             x, y = (i * 397) % w, (i * 151) % int(h * 0.6)
             d.ellipse((x, y, x + 4, y + 4), fill=(240, 240, 200))
     return img
+
+
+def draw_background(name: str | None, size: tuple[int, int]) -> Image.Image:
+    """暫用背景：兩色漸層加上簡單的地面／窗戶。name 是圖檔路徑時直接讀圖。"""
+    if name and Path(name).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and Path(name).exists():
+        with Image.open(name) as img:
+            return img.convert("RGB").resize(size, Image.LANCZOS)
+    return _background((name or "default").lower(), size).copy()
