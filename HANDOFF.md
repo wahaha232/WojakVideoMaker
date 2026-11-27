@@ -44,8 +44,8 @@
 
 只剩驗證與使用者事項：
 
-1. **AI 去背（rembg）**：家中與原電腦都沒下載模型（約 176 MB），只驗證背景執行緒與白底快速法。
-2. **素材庫**：`assets/library` 不在 git；家中 PC 需要從原電腦複製，或依同意範圍重新下載。
+1. **AI 去背（rembg）**：已加下載指令 `python -m wojak model download`；原電腦模型已存在，但 AI 去背路徑仍沒有用真實照片實測。
+2. **素材庫**：`assets/library` 不在 git；家中 PC 用 `python -m wojak setup` 依同意範圍下載（22 分類、上限 100 MB），不用從原電腦複製。
 3. **實機試聽／試用**：自動測試聽不到聲音，請使用者開 exe 實際看影片、聽配音。
 4. **政治／國旗變體**：請使用者在素材庫手動隱藏。
 
@@ -62,7 +62,17 @@
 1. `git pull origin master`（private repo 需先登入 GitHub）。
 2. 讀 `HANDOFF.md`、`PROGRESS.md`、`BUGFIX_清單_2026-11-27.md`。
 3. 安裝環境：`py -3.12 -m venv .venv`、`.\.venv\Scripts\python -m pip install -r requirements.txt`。
-4. 從原電腦複製 `assets\library` 與 `%USERPROFILE%\.rembg\models`（若要做 AI 去背）。
+4. 下載素材庫與模型（不用從原電腦複製）：
+   ```powershell
+   .\.venv\Scripts\python -m wojak setup
+
+   # 只下載素材（同意範圍：22 分類、上限 100 MB）
+   .\.venv\Scripts\python -m wojak dataset download
+
+   # 只下載 rembg u2net 模型（約 176 MB）
+   .\.venv\Scripts\python -m wojak model download
+   ```
+   模型會放在 `%USERPROFILE%\.rembg\models`。
 5. 驗證指令：
    ```powershell
    .\.venv\Scripts\python -m unittest discover -s tests -t .

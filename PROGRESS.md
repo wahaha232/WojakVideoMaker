@@ -60,7 +60,7 @@
 2. **素材裡混有政治／國旗類變體**（👀 需要你）：同意下載的分類（例如 Crying_Wojak）裡，有國旗臉、紅星帽、徽章圖案等變體。
    已加「隱藏」功能（隱藏的不會被自動挑選），請在素材庫頁把不想用的圖隱藏。
 7. **實機試用**（👀 需要你）：請開 `dist\WojakVideoMaker\WojakVideoMaker.exe` 實際操作一次，聽聽配音、看影片（自動測試聽不到聲音）。
-   註：exe 旁邊沒有素材庫，會用暫用圖；要用素材庫請設定環境變數 `WOJAK_HOME=D:\Claude\WojakVideoMaker`，或把 `assets` 複製到 exe 旁。
+   註：exe 旁邊沒有素材庫，會用暫用圖；要用素材庫請設定環境變數 `WOJAK_HOME=D:\Claude\WojakVideoMaker`，或執行 `python -m wojak setup` 下載素材。
 1. **男聲**（👀 可不處理）：已由 K1 自動備援（YunJhe 失敗 3 次改用 Yunxi）；若仍不接受大陸口音，可再回覆決定等 YunJhe 恢復或評估 Piper。
 
 ## 已處理（2026-11-26 完成批次）
@@ -225,4 +225,5 @@
 - 單元測試 **40 個通過（1 skip）**；exe 重新打包後 selftest 仍 Exit 0
 - 建立 `HANDOFF.md`：列出已完成 18 項、待完成（僅驗證與使用者事項）、18:00～18:55 接續、19:00 家裡 PC 接手步驟
 - 排程：13:55 更新交接並 push；18:00～18:55 再回歸／檢查；18:55 收尾 push；19:00 後家裡 PC 接手
-- 待完成：無程式修正；只剩 rembg 模型／素材庫複製與使用者實機試聽
+- 待完成：無程式修正；只剩 AI 去背真實照片、使用者實機試聽；素材庫／模型改用 `python -m wojak setup` 下載
+- 新增下載方式：`python -m wojak setup`（同意範圍素材＋u2net 模型）、`python -m wojak model download`；已實測模型載入，README／HANDOFF 已更新。家中 PC 不再需要從原電腦複製 `assets\library` 或模型。

@@ -54,6 +54,23 @@ py -3.12 -m venv .venv
 - 第一次用 AI 去背時，rembg 會下載 u2net 模型（約 176 MB）到 `%USERPROFILE%\.rembg\models`
 - 配音用 edge-tts（需要網路，不是微軟官方 API，可能失效）
 
+## 新電腦下載素材與模型
+
+```powershell
+# 一次下載：同意範圍的素材（22 個分類、上限 100 MB）＋ rembg u2net 模型（約 176 MB）
+.\.venv\Scripts\python -m wojak setup
+
+# 只下載素材（先看計畫，再下載）
+.\.venv\Scripts\python -m wojak dataset plan
+.\.venv\Scripts\python -m wojak dataset download
+
+# 只下載模型
+.\.venv\Scripts\python -m wojak model download
+```
+
+- `setup`／`dataset download` 只抓 `PROGRESS.md` 同意範圍內的分類，已存在的檔案會跳過。
+- 模型預設放在 `%USERPROFILE%\.rembg\models`；也可以從原電腦複製（離線環境用）。
+
 ## 打包
 
 ```powershell

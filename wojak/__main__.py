@@ -8,6 +8,14 @@ from pathlib import Path
 from .script import ScriptError, load_script
 
 
+def _download_model() -> None:
+    """下載／載入 rembg u2net 模型（第一次約 176 MB，之後直接使用快取）。"""
+    from rembg import new_session
+    print("準備 rembg u2net 模型（第一次約 176 MB）……")
+    new_session("u2net")
+    print("rembg 模型就緒")
+
+
 def main(argv: list[str] | None = None) -> int:
     for s in (sys.stdout, sys.stderr):
         try:
@@ -40,7 +48,33 @@ def main(argv: list[str] | None = None) -> int:
     p_add.add_argument("--cutout", default="auto", choices=["auto", "keep", "white", "ai"], help="去背方法")
     p_ds = sub.add_parser("dataset", help="HF 資料集（只限使用者同意的範圍）：plan / download")
     p_ds.add_argument("action", choices=["plan", "download"])
+    p_model = sub.add_parser("model", help="rembg 去背模型：下載")
+    p_model.add_argument("action", choices=["download"], nargs="?", default="download")
+    sub.add_parser("setup", help="下載同意範圍的素材庫與 rembg 模型")
     args = ap.parse_args(argv)
+
+    if args.cmd == "setup":
+        from . import dataset
+        ok = True
+        try:
+            p = dataset.plan()
+            dataset.download(p)
+        except Exception as e:
+            print(f"素材下載失敗：{e}", file=sys.stderr)
+            ok = False
+        try:
+            _download_model()
+        except Exception as e:
+            print(f"模型下載失敗：{e}", file=sys.stderr)
+            ok = False
+        return 0 if ok else 1
+    if args.cmd == "model":
+        try:
+            _download_model()
+        except Exception as e:
+            print(f"模型下載失敗：{e}", file=sys.stderr)
+            return 1
+        return 0
 
     if args.cmd == "library":
         from .library import Library
