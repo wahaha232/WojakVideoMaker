@@ -6,7 +6,7 @@
 
 ## 目前狀態
 
-- 專案狀態：Bug 修正 P0～P2 **全部完成**（含原電腦補強），等使用者驗收
+- 專案狀態：Bug 修正 P0～P2 **全部完成**（含原電腦補強）＋ 2026-11-27 Code Review 修正，等使用者驗收
 - 已完成：規劃、排程、D1～D9、K1～K6、2026-11-27 的 P0-1～P2-7 共 18 項、README
 - 下一個要做：無（18 項皆完成並驗證）。家用電腦已搬到 `G:\WojakVideoMaker`，並依目前預設下載同意範圍 22 分類 6,448 張素材（1,378.6 MB）；rembg 模型仍未下載，AI 去背未實測
 - 交接文件：`HANDOFF.md`（已完成／待完成／家裡接手步驟）
@@ -261,3 +261,29 @@
 - 素材全部位於 `G:\WojakVideoMaker\assets\library`；C/D/E/F 沒有素材，原本 D: 的專案資料夾已不存在
 - 用 3.12 重新打包 exe（488.8 MB）；回歸（完整素材）：單元 41 通過（1 skip）、gui_smoke 31 項、gui_flow 10 項（7.97 秒、影格差異 1.51）；exe selftest exit 0（32.08 秒、1,100,819 bytes、rembg 可載入）；exe 算圖命令視窗 0 次
 - 未下載 rembg u2net 模型（模型不是素材，且會放 C:），AI 去背仍未實測
+
+### 2026-11-27（五）Code Review 修正（22:55～23:15）
+
+- 依兩份 Review 修正可靠性與邊界條件（不改劇情格式、素材範圍與下載政策）
+- 執行緒生命週期：
+  - RenderWorker 的 out_dir 就是本次實際輸出路徑；取消清理不再看輸入框（使用者中途改路徑也不會清錯資料夾）
+  - 移除 QThread.terminate()；關窗改成「取消 → 最多等 8 秒 → 未停就保持視窗並在 worker.finished 後自動關閉」
+  - ImportWorker 最外層例外會回報；LibraryPage 的 close() 改名 shutdown()，匯入未停就回傳 False，視窗等它結束
+  - RenderWorker 的 AssetResolver 初始化移進 try，初始化失敗也會走 failed 訊號
+- 字幕與輸出：
+  - 燒字幕時保留 LEAD_IN 的無字幕 lead frame，第一句從 LEAD_IN（含 offset）後才出現；SRT 同步
+  - MP4 成功後縮圖／上傳文字失敗只記警告，不再把整次算圖判定失敗
+  - 縮圖表情選擇改成使用次數優先，同次數才偏好非 neutral
+- 下載與打包：
+  - dataset 改串流到 .part、驗證大小、原子替換、路徑安全檢查；移除未使用的 _get_json；批次 add 減少 commit
+  - selftest 產生 ok 欄位並用 app.exit(0/1)；build_exe.ps1 檢查 ExitCode 與 JSON/MP4；缺參數 Exit 2、失敗 Exit 1（已實測）
+- 其他：
+  - 統一 safe_slug（paths.py）；預覽快取上限 30 張（LRU）
+  - card duration 加 math.isfinite；數字型文字欄位加註解
+  - 字型候選增加跨平台備援、錯誤列出嘗試路徑
+  - tts 快取 WAV 損壞會重產；_cache_locks 改 WeakValueDictionary
+  - render 字幕時間軸計算合併；新增 tools/export_code_txt.py、tools/gui_close_test.py
+  - 新增測試：paths、publish、dataset、script nan/inf、font 錯誤、library 批次 commit、tts 損壞快取、render lead-in/縮圖失敗、GUI 預覽快取上限與取消清理路徑
+- 回歸：單元 **56 通過（1 skip）**；gui_smoke **33 項**；gui_flow **10 項**；gui_close **0.22 秒**；exe 重新打包（488.8 MB）selftest **Exit 0**（32.08 秒、1,100,631 bytes）；缺參數 **Exit 2**、壞輸出路徑 **Exit 1**
+- 程式碼 TXT 已用新工具重新產生（45 個檔案、4,849 行；產生檔不進 git）
+- 未處理（刻意保留）：劇情文字長度限制、相對圖檔以劇情檔為基準、縮圖標題超長處理、資料目錄不可寫的替代路徑、GUI 測試 monkeypatch context manager；AI 去背仍因無模型未實測

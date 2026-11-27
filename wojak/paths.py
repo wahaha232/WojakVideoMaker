@@ -7,8 +7,17 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
+
+_INVALID_FILENAME = re.compile(r'[\\/:*?"<>|\s]+')
+
+
+def safe_slug(name: str, fallback: str = "未命名") -> str:
+    """把標題變成安全的檔名／資料夾名；空白與 Windows 保留字元換成底線。"""
+    slug = _INVALID_FILENAME.sub("_", str(name)).strip("_")
+    return slug or fallback
 
 FROZEN = getattr(sys, "frozen", False)
 if os.environ.get("WOJAK_HOME"):

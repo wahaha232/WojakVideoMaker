@@ -65,6 +65,8 @@ class ImportWorker(QThread):
                 except Exception as e:
                     out.append(f"失敗：{Path(f).name}：{e}")
                 self.progress.emit(i, len(self.files))
+        except Exception as e:      # 例如素材庫打不開：也要回報，不能讓進度對話框卡住
+            out.append(f"匯入失敗：{e}")
         finally:
             if lib:
                 lib.close()
@@ -80,6 +82,7 @@ class LibraryPage(QWidget):
         self.import_worker: ImportWorker | None = None
         self._import_dialog: QProgressDialog | None = None
         self._import_show_message = False
+        self._lib_closed = False
 
         self.keyword = QLineEdit()
         self.keyword.setPlaceholderText("關鍵字（檔名、角色、標籤，可用空白分隔多個）")
@@ -324,8 +327,14 @@ class LibraryPage(QWidget):
         self.import_files(files, dlg.character.currentText().strip(), dlg.emotion.currentText(),
                           dlg.tags.text(), dlg.method.currentData(), show_message=True)
 
-    def close(self):
-        if self.import_worker and self.import_worker.isRunning():
-            self.import_worker.requestInterruption()
-            self.import_worker.wait(3000)
-        self.lib.close()
+    def shutdown(self) -> bool:
+        """釋放背景匯入與 SQLite。還沒停止就回傳 False，由呼叫端稍後再試。"""
+        w = self.import_worker
+        if w and w.isRunning():
+            w.requestInterruption()
+            if not w.wait(8000):
+                return False
+        if not self._lib_closed:
+            self.lib.close()
+            self._lib_closed = True
+        return True

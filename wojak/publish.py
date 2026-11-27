@@ -19,7 +19,8 @@ def _main_characters(script: Script) -> list[tuple[str, str]]:
             emos.setdefault(ln.who, {})
             emos[ln.who][ln.emotion] = emos[ln.who].get(ln.emotion, 0) + 1
     top = sorted(count, key=lambda k: -count[k])[:2]
-    return [(k, max(emos[k], key=lambda e: (e != "neutral", emos[k][e]))) for k in top]
+    # 先比使用次數，同次數才偏好非 neutral（不要讓只出現 1 次的 angry 蓋掉 20 次 neutral）
+    return [(k, max(emos[k], key=lambda e: (emos[k][e], e != "neutral"))) for k in top]
 
 
 def make_thumbnail(script: Script, path: Path, resolver=None) -> Path:

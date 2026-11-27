@@ -99,8 +99,10 @@ class Library:
         return f"thumbs/{name}", w, h, bool(has_alpha)
 
     def add(self, file: str | Path, character: str, emotion: str = "neutral",
-            tags: str | list[str] = "", source: str = "manual", copy_into: str | None = None) -> int:
-        """把圖加進索引。file 在素材庫外面時，會複製到 <root>/<copy_into 或 manual>/。回傳 id。"""
+            tags: str | list[str] = "", source: str = "manual", copy_into: str | None = None,
+            commit: bool = True) -> int:
+        """把圖加進索引。file 在素材庫外面時，會複製到 <root>/<copy_into 或 manual>/。回傳 id。
+        commit=False 供批次匯入使用；呼叫端要自己 commit()。"""
         src = Path(file).resolve()
         if not src.exists():
             raise FileNotFoundError(src)
@@ -132,7 +134,8 @@ class Library:
                RETURNING id""",
             (rel, character.lower(), emotion.lower(), tags.lower().strip(), source, w, h, int(alpha), thumb,
              datetime.now().isoformat(timespec="seconds"))).fetchone()
-        self.db.commit()
+        if commit:
+            self.db.commit()
         return row[0]
 
     def import_image(self, file: str | Path, character: str, emotion: str = "neutral",

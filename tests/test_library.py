@@ -107,6 +107,13 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(self.lib.list_characters(), ["chad"])
         self.assertEqual(self.lib.list_characters(include_hidden=True), ["chad", "doomer"])
 
+    def test_add_with_commit_false_can_be_batched(self):
+        aid = self.lib.add(self.src / "chad.jpg", "chad", "smug", commit=False)
+        self.assertIsNotNone(self.lib.get(aid))       # 同一個連線看得到
+        self.lib.db.commit()
+        with Library(self.base / "lib") as other:     # commit 後其他連線也看得到
+            self.assertIsNotNone(other.get(aid))
+
 
 if __name__ == "__main__":
     unittest.main()

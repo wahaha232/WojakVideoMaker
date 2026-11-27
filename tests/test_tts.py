@@ -11,6 +11,14 @@ from unittest import mock
 from wojak import tts
 
 
+def make_silent_wav(path: Path, seconds: float = 0.5) -> None:
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(tts.SAMPLE_RATE)
+        w.writeframes(b"\x00\x00" * int(tts.SAMPLE_RATE * seconds))
+
+
 class TTSTests(unittest.TestCase):
     def test_yunjhe_falls_back_to_yunxi(self):
         calls = []
@@ -25,12 +33,7 @@ class TTSTests(unittest.TestCase):
 
         def fake_run(cmd, **kwargs):
             run_kwargs.append(kwargs)
-            wav = Path(cmd[-1])
-            with wave.open(str(wav), "wb") as w:
-                w.setnchannels(1)
-                w.setsampwidth(2)
-                w.setframerate(tts.SAMPLE_RATE)
-                w.writeframes(b"\x00\x00" * (tts.SAMPLE_RATE // 2))
+            make_silent_wav(Path(cmd[-1]))
             return mock.Mock(returncode=0)
 
         with tempfile.TemporaryDirectory() as d, \
@@ -61,12 +64,7 @@ class TTSTests(unittest.TestCase):
             return [{"offset": 0, "duration": 5_000_000, "text": text}]
 
         def fake_run(cmd, **kwargs):
-            wav = Path(cmd[-1])
-            with wave.open(str(wav), "wb") as w:
-                w.setnchannels(1)
-                w.setsampwidth(2)
-                w.setframerate(tts.SAMPLE_RATE)
-                w.writeframes(b"\x00\x00" * (tts.SAMPLE_RATE // 2))
+            make_silent_wav(Path(cmd[-1]))
             return mock.Mock(returncode=0)
 
         with tempfile.TemporaryDirectory() as d, \
@@ -87,6 +85,25 @@ class TTSTests(unittest.TestCase):
             self.assertEqual(meta["marks"][0]["text"], "同一句")
             with wave.open(str(next(cache.glob("*.wav"))), "rb") as w:
                 self.assertEqual(w.getnframes(), tts.SAMPLE_RATE // 2)
+
+    def test_corrupt_wav_cache_is_regenerated(self):
+        async def fake_synthesize(text, voice, mp3):
+            mp3.write_bytes(b"fake-mp3")
+            return [{"offset": 0, "duration": 5_000_000, "text": text}]
+
+        def fake_run(cmd, **kwargs):
+            make_silent_wav(Path(cmd[-1]))
+            return mock.Mock(returncode=0)
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(tts, "_synthesize", side_effect=fake_synthesize), \
+                mock.patch.object(tts.subprocess, "run", side_effect=fake_run):
+            cache = Path(d)
+            first = tts.speak("句子", "zh-CN-YunxiNeural", cache_dir=cache)
+            first.wav.write_bytes(b"broken")          # 模擬快取 WAV 損壞
+            again = tts.speak("句子", "zh-CN-YunxiNeural", cache_dir=cache)
+            self.assertAlmostEqual(again.duration, 0.5, places=3)
+            self.assertGreater(again.wav.stat().st_size, 100)
 
     def test_other_voice_does_not_fall_back(self):
         async def always_fail(text, voice, mp3):

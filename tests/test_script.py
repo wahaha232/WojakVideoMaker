@@ -64,6 +64,22 @@ scenes:
         lines = wrap_text("我已經不記得週末長什麼樣子了。", f, int(f.getlength("我已經不記得週末長什麼樣子了")))
         self.assertEqual(lines, ["我已經不記得週末長什麼樣子了。"])
 
+    def test_card_duration_rejects_nan_and_inf(self):
+        text = ("title: t\ncharacters: {a: {asset: x}}\nscenes:\n"
+                "  - {type: card, text: 一, duration: .nan}\n"
+                "  - {type: card, text: 二, duration: .inf}\n")
+        with self.assertRaises(ScriptError) as cm:
+            load_script_text(text)
+        msg = "\n".join(cm.exception.errors)
+        self.assertEqual(msg.count("duration 必須是 0.5～30 的秒數"), 2)
+
+    def test_numeric_text_fields_are_coerced(self):
+        s = load_script_text("title: 2026\ncharacters: {1: {asset: 5}}\n"
+                             "scenes:\n  - {type: card, text: 123, duration: 1}\n")
+        self.assertEqual(s.title, "2026")
+        self.assertEqual(s.characters["1"].asset, "5")
+        self.assertEqual(s.scenes[0].text, "123")
+
 
 if __name__ == "__main__":
     unittest.main()

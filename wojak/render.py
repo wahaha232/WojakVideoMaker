@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import threading
 import time
@@ -19,7 +18,7 @@ from typing import Callable
 
 from PIL import Image, ImageDraw
 
-from . import compose, proc, tts
+from . import compose, paths, proc, tts
 from .script import Script
 
 FPS = 30
@@ -151,23 +150,32 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
             line_len = LEAD_IN + sp.duration + LINE_GAP
             # 字幕逐句：每句從自己的開始到下一句開始（最後一句到這行結束）
             sents = sp.sentences
+            spans = []
+            first_start = sents[0][0] if sents else 0.0
+            lead_end = t + LEAD_IN + first_start
+            for k, (s_start, s_end, s_text) in enumerate(sents):
+                # 第一句字幕從 LEAD_IN（加上第一句自己的 offset）結束後才出現；
+                # 前面另放一張沒有字幕的畫面，不要讓字幕比配音早出現。
+                seg_start = lead_end if k == 0 else (t + LEAD_IN + s_start)
+                seg_end = t + LEAD_IN + sents[k + 1][0] if k + 1 < len(sents) else t + line_len
+                spans.append((seg_start, seg_end, t + LEAD_IN + s_start,
+                              min(seg_end, t + LEAD_IN + s_end + 0.3), s_text))
             if burn_subtitles:
-                for k, (s_start, _s_end, s_text) in enumerate(sents):
-                    seg_start = t if k == 0 else t + LEAD_IN + s_start
-                    seg_end = t + LEAD_IN + sents[k + 1][0] if k + 1 < len(sents) else t + line_len
+                if lead_end > t:
+                    lead = frames_dir / f"scene{i:02d}_line{j:02d}_lead.png"
+                    base.save(lead)
+                    segments.append(Segment(lead, t, lead_end))
+                for k, (seg_start, seg_end, cue_start, cue_end, s_text) in enumerate(spans):
                     p = frames_dir / f"scene{i:02d}_line{j:02d}_{k + 1:02d}.png"
                     draw_subtitle(base, s_text).save(p)
                     segments.append(Segment(p, seg_start, seg_end))
-                    cues.append((t + LEAD_IN + s_start, min(seg_end, t + LEAD_IN + _s_end + 0.3), s_text))
+                    cues.append((cue_start, cue_end, s_text))
             else:
                 # 不燒字幕時整句只有一張圖，不需為每個 sentence 重複存相同的 PNG
                 p = frames_dir / f"scene{i:02d}_line{j:02d}.png"
                 base.save(p)
                 segments.append(Segment(p, t, t + line_len))
-                for k, (s_start, _s_end, s_text) in enumerate(sents):
-                    seg_start = t if k == 0 else t + LEAD_IN + s_start
-                    seg_end = t + LEAD_IN + sents[k + 1][0] if k + 1 < len(sents) else t + line_len
-                    cues.append((t + LEAD_IN + s_start, min(seg_end, t + LEAD_IN + _s_end + 0.3), s_text))
+                cues.extend((cue_start, cue_end, s_text) for _ss, _se, cue_start, cue_end, s_text in spans)
             audio += [("silence", LEAD_IN), ("wav", sp.wav), ("silence", LINE_GAP)]
             log(f"場景 {i} 第 {j} 句（{ch.name}）配音 {sp.duration:.2f} 秒，字幕 {len(sents)} 段")
             t += line_len
@@ -191,7 +199,7 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
     rows.append(f"file '{concat_path(segments[-1].image)}'\n")  # concat 格式要求最後一張再列一次
     lst.write_text("".join(rows), encoding="utf-8")
 
-    title = re.sub(r'[\\/:*?"<>|\s]+', "_", script.title).strip("_") or out.name
+    title = paths.safe_slug(script.title, fallback=out.name)
     mp4 = out / f"{title}.mp4"
     tmp_mp4 = out / f".{title}.tmp.mp4"      # 先寫暫存檔，成功才換成正式檔（取消不留半成品）
     cmd = [tts.ffmpeg_exe(), "-y", "-loglevel", "error",
@@ -223,9 +231,13 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
         tmp_mp4.unlink(missing_ok=True)
         raise RuntimeError(f"FFmpeg 失敗：{(err or '').strip()[-800:]}")
     os.replace(tmp_mp4, mp4)
-    from .publish import write_upload_info
-    thumb, info = write_upload_info(script, out, resolver)
-    log(f"縮圖：{thumb}　上傳文字：{info}")
+    try:
+        from .publish import write_upload_info
+        thumb, info = write_upload_info(script, out, resolver)
+        log(f"縮圖：{thumb}　上傳文字：{info}")
+    except Exception as e:
+        # 影片已經完成；縮圖／上傳文字失敗不應該把整次算圖判定為失敗
+        log(f"縮圖／上傳文字產生失敗（影片仍可正常使用）：{e}")
     tick()
     log(f"完成：{mp4}（影片 {t:.2f} 秒，音訊 {audio_len:.2f} 秒）")
     return mp4

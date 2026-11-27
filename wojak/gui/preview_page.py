@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+from collections import OrderedDict
+
 from PIL.ImageQt import ImageQt
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
@@ -16,12 +18,14 @@ from ..script import Script
 
 
 class PreviewPage(QWidget):
+    CACHE_LIMIT = 30   # 1920x1080 的 QPixmap 很占記憶體，只留最近 30 格
+
     def __init__(self, resolver_factory, reset_resolver, parent=None):
         super().__init__(parent)
         self.resolver_factory = resolver_factory
         self.reset_resolver = reset_resolver
         self.script: Script | None = None
-        self.cache: dict[int, QPixmap] = {}
+        self.cache: OrderedDict[int, QPixmap] = OrderedDict()
         self.items: list[tuple[int, int | None]] = []   # (場景索引, 台詞索引或 None)
         self.burn_subtitles = False                     # 與輸出頁「燒入底部字幕」同步
 
@@ -93,15 +97,24 @@ class PreviewPage(QWidget):
         if row >= 0:
             self.show_row(row)
 
+    def _remember(self, row: int, pix: QPixmap) -> None:
+        self.cache[row] = pix
+        self.cache.move_to_end(row)
+        while len(self.cache) > self.CACHE_LIMIT:
+            self.cache.popitem(last=False)   # 淘汰最久沒顯示的
+
     def show_row(self, row: int):
         if not self.script or row < 0 or row >= len(self.items):
             return
         if row not in self.cache:
             QApplication.setOverrideCursor(Qt.WaitCursor)
             try:
-                self.cache[row] = self.render_row(row)
+                pix = self.render_row(row)
             finally:
                 QApplication.restoreOverrideCursor()
+            self._remember(row, pix)
+        else:
+            self.cache.move_to_end(row)
         self._show(self.cache[row])
         i, j = self.items[row]
         sc = self.script.scenes[i]

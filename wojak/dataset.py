@@ -6,10 +6,12 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import time
 import urllib.parse
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .library import ROOT, Library
 
@@ -55,10 +57,27 @@ EMOTION_KEYWORDS = [
 ]
 
 
-def _get_json(url: str):
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+def safe_relative(rel: str) -> str:
+    """只接受相對路徑，阻擋絕對路徑、磁碟代號、反斜線與 ..，避免寫出素材庫目錄。"""
+    p = PurePosixPath(rel)
+    if not rel or "\\" in rel or ":" in rel or p.is_absolute() or ".." in p.parts or not p.parts:
+        raise ValueError(f"不合法的下載路徑：{rel}")
+    return p.as_posix()
+
+
+def download_file(url: str, dest: Path, expected_size: int) -> None:
+    """串流下載到 .part，驗證大小後才原子替換；失敗不留半成品。"""
+    tmp = dest.with_name(dest.name + ".part")
+    try:
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as fh:
+            shutil.copyfileobj(r, fh, 1024 * 1024)
+        actual = tmp.stat().st_size
+        if actual != expected_size:
+            raise IOError(f"大小不符（下載 {actual} bytes，預期 {expected_size} bytes）")
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def list_folder(folder: str) -> list[dict]:
@@ -134,30 +153,35 @@ def download(the_plan: dict, root: Path = ROOT, log=print) -> dict:
         for folder, files in the_plan["folders"].items():
             character, emo, tag = APPROVED[folder]
             for f in files:
-                dest = dest_root / f["path"]
+                try:
+                    rel = safe_relative(f["path"])
+                except ValueError as e:
+                    failed.append({"path": f["path"], "error": str(e)})
+                    log(f"跳過不合法路徑：{f['path']}（{e}）")
+                    continue
+                dest = dest_root / rel
                 if not (dest.exists() and dest.stat().st_size == f["size"]):
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    url = RESOLVE + urllib.parse.quote(f["path"])
+                    url = RESOLVE + urllib.parse.quote(rel)
                     try:
-                        req = urllib.request.Request(url, headers=UA)
-                        with urllib.request.urlopen(req, timeout=120) as r:
-                            data = r.read()
-                        dest.write_bytes(data)
+                        download_file(url, dest, f["size"])
                     except Exception as e:
-                        failed.append({"path": f["path"], "error": str(e)})
-                        log(f"失敗：{f['path']}（{e}）")
+                        failed.append({"path": rel, "error": str(e)})
+                        log(f"失敗：{rel}（{e}）")
                         continue
                     time.sleep(0.05)
                 else:
                     skipped += 1
                 try:
                     tags = f"{folder.split('_', 1)[1].lower().replace('_', ' ')} {tag} hf".strip()
-                    lib.add(dest, character, guess_emotion(f["path"], emo), tags, source="hf:" + REPO)
+                    lib.add(dest, character, guess_emotion(rel, emo), tags, source="hf:" + REPO,
+                            commit=False)   # 整個分類完成才 commit，減少磁碟 I/O
                 except Exception as e:
-                    failed.append({"path": f["path"], "error": f"索引失敗：{e}"})
+                    failed.append({"path": rel, "error": f"索引失敗：{e}"})
                     continue
-                done.append(f["path"])
+                done.append(rel)
                 total += f["size"]
+            lib.db.commit()
             log(f"{folder}: 完成 {len(files)} 張")
     result = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "downloaded": len(done), "bytes": total,
               "skipped_existing": skipped, "failed": failed, "files": done}

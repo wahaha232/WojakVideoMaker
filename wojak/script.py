@@ -23,6 +23,7 @@ scenes:                     # 場景列表（必填，至少一個）
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -87,6 +88,7 @@ class Script:
 
 
 def _is_text(v) -> bool:
+    """文字欄位容錯：YAML 把 title／台詞寫成數字（例如 2026）也轉成字串接受。"""
     return isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v).strip() != ""
 
 
@@ -162,7 +164,8 @@ def parse_script(data) -> Script:
                 errors.append(f"{where}（card）缺少 text")
                 continue
             dur = s.get("duration", DEFAULT_CARD_DURATION)
-            if isinstance(dur, bool) or not isinstance(dur, (int, float)) or not (0.5 <= dur <= 30):
+            if (isinstance(dur, bool) or not isinstance(dur, (int, float)) or not math.isfinite(dur)
+                    or not (0.5 <= dur <= 30)):
                 errors.append(f"{where}（card）的 duration 必須是 0.5～30 的秒數")
                 dur = DEFAULT_CARD_DURATION
             sub = s.get("subtext", "")

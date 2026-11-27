@@ -4,7 +4,6 @@ from __future__ import annotations
 from .. import paths
 
 import os
-import re
 import shutil
 import threading
 from pathlib import Path
@@ -18,10 +17,6 @@ from ..script import Script
 
 OUTPUT_ROOT = paths.OUTPUT_DIR
 SETTINGS = QSettings("WojakVideoMaker", "WojakVideoMaker")
-
-
-def safe_name(title: str) -> str:
-    return re.sub(r'[\\/:*?"<>|\s]+', "_", title).strip("_") or "未命名"
 
 
 class RenderWorker(QThread):
@@ -43,18 +38,20 @@ class RenderWorker(QThread):
     def run(self):
         from ..assets import AssetResolver
         from ..render import RenderCancelled, render_video
-        resolver = AssetResolver()   # 這個執行緒自己的 SQLite 連線
+        resolver = None   # 這個執行緒自己的 SQLite 連線
         try:
+            resolver = AssetResolver()
             mp4 = render_video(self.script, self.out_dir, log=self.log.emit,
                                progress=lambda a, b: self.progress.emit(a, b), resolver=resolver,
                                burn_subtitles=self.burn_subtitles, cancel_event=self.cancel_event)
             self.finished_ok.emit(str(mp4))
         except RenderCancelled:
             self.cancelled.emit()
-        except Exception as e:
+        except Exception as e:      # 包含 AssetResolver 初始化失敗，一定要回報給 GUI
             self.failed.emit(str(e))
         finally:
-            resolver.close()
+            if resolver is not None:
+                resolver.close()
 
 
 class OutputPage(QWidget):
@@ -65,6 +62,7 @@ class OutputPage(QWidget):
         self.script: Script | None = None
         self.worker: RenderWorker | None = None
         self.last_mp4: str | None = None
+        self._run_out_dir: Path | None = None   # 本次算圖實際使用的資料夾（取消時用它清理）
 
         self.out_dir = QLineEdit()
         btn_browse = QPushButton("選擇資料夾…")
@@ -127,8 +125,8 @@ class OutputPage(QWidget):
         busy = self.worker is not None and self.worker.isRunning()
         self.btn_render.setEnabled(script is not None and not busy)
         if script:
-            self.out_dir.setText(str(OUTPUT_ROOT / safe_name(script.title)))
-            if not busy:
+            if not busy:  # 算圖中不要覆蓋使用者可能已改過的輸出路徑
+                self.out_dir.setText(str(OUTPUT_ROOT / paths.safe_slug(script.title)))
                 self.status.setText(f"準備算出「{script.title}」（需要網路產生配音）")
         elif not busy:
             self.status.setText("請先在「劇情」頁輸入正確的劇情")
@@ -146,7 +144,7 @@ class OutputPage(QWidget):
             self.status.setText("<span style='color:#c0392b'>請先選擇輸出資料夾</span>")
             QMessageBox.warning(self, "輸出資料夾", "輸出資料夾不能空白，請先選擇資料夾。")
             return
-        out = Path(text)
+        out = Path(text).expanduser().resolve()
         try:
             out.mkdir(parents=True, exist_ok=True)
             probe = out / ".write_test"
@@ -157,12 +155,16 @@ class OutputPage(QWidget):
             QMessageBox.warning(self, "輸出資料夾", f"無法寫入這個資料夾：\n{out}\n\n{e}")
             return
         self.logbox.clear()
+        self.upload.clear()
+        self.thumb.setPixmap(QPixmap())
+        self.thumb.setText("（算圖中……）")
         self.bar.setRange(0, 1)
         self.bar.setValue(0)
         self.btn_render.setEnabled(False)
         self.btn_cancel.setEnabled(True)
         self.btn_open.setEnabled(False)
         self.status.setText("算圖中……")
+        self._run_out_dir = out
         self.worker = RenderWorker(self.script, out, self.burn_subtitles.isChecked())
         self.worker.log.connect(self.logbox.appendPlainText)
         self.worker.progress.connect(self._on_progress)
@@ -189,7 +191,10 @@ class OutputPage(QWidget):
             p.unlink(missing_ok=True)
 
     def _on_cancelled(self):
-        self._cleanup_partial(Path(self.out_dir.text().strip() or "."))
+        # 用「這次算圖實際的資料夾」清理；使用者在算圖中改輸入框也不會清錯地方
+        folder = (self.worker.out_dir if self.worker is not None else None) or self._run_out_dir
+        if folder is not None:
+            self._cleanup_partial(folder)
         self.status.setText("已取消算圖（未留下半成品）")
         self.bar.setRange(0, 1)
         self.bar.setValue(0)
@@ -211,8 +216,12 @@ class OutputPage(QWidget):
         if (folder / "thumbnail.jpg").exists():
             self.thumb.setPixmap(QPixmap(str(folder / "thumbnail.jpg")).scaled(
                 480, 270, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        else:
+            self.thumb.setText("（縮圖產生失敗，影片仍可用）")
         if (folder / "upload_info.txt").exists():
             self.upload.setPlainText((folder / "upload_info.txt").read_text(encoding="utf-8"))
+        else:
+            self.upload.setPlainText("（上傳文字產生失敗，影片仍可用）")
         self.render_done.emit(mp4)
 
     def _on_failed(self, err: str):

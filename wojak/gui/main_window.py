@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget
 
 from .. import __version__
@@ -20,6 +21,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"WOJAK 影片產生器 {__version__}")
         self.resize(1280, 820)
         self._resolver: AssetResolver | None = None
+        self._close_pending = False
+        self._closing_confirmed = False
 
         self.tabs = QTabWidget()
         self.script_page = ScriptPage()
@@ -63,19 +66,44 @@ class MainWindow(QMainWindow):
         self.characters_page.refresh_previews()
         self.preview_page.set_script(self.script_page.script)
 
+    def _retry_close(self):
+        if self._close_pending:
+            self._close_pending = False
+            QTimer.singleShot(0, self.close)
+
     def closeEvent(self, e):
-        if not self.script_page.maybe_discard():
+        if self._close_pending:             # 已經在等背景工作收尾，不要重複觸發
             e.ignore()
             return
+        if not self._closing_confirmed:
+            if not self.script_page.maybe_discard():
+                e.ignore()
+                return
+            self._closing_confirmed = True
+
         w = self.output_page.worker
         if w and w.isRunning():
-            w.cancel()                      # 先請背景算圖中止，最多等 8 秒，不再卡 60 秒
-            if not w.wait(8000):
-                w.terminate()
-                w.wait(1000)
+            w.cancel()                      # 先請背景算圖中止；不用 terminate() 殺執行緒
+            w.wait(8000)
+            if w.isRunning():
+                self._close_pending = True
+                self.statusBar().showMessage("算圖正在停止，完成後會自動關閉……")
+                w.finished.connect(self._retry_close)
+                e.ignore()
+                return
+        if not self.library_page.shutdown():
+            iw = self.library_page.import_worker
+            self._close_pending = True
+            if iw and iw.isRunning():
+                self.statusBar().showMessage("素材匯入正在停止，完成後會自動關閉……")
+                iw.finished.connect(self._retry_close)
+            else:                            # 剛好收尾，下一輪事件迴圈再關
+                QTimer.singleShot(0, self._retry_close)
+            e.ignore()
+            return
         if self._resolver:
             self._resolver.close()
-        self.library_page.close()
+            self._resolver = None
         super().closeEvent(e)
 
 
@@ -107,21 +135,34 @@ def _selftest(app, w, out: Path) -> None:
     import traceback
 
     from .. import paths
-    out.mkdir(parents=True, exist_ok=True)
     result = {"app_dir": str(paths.APP_DIR), "bundle_dir": str(paths.BUNDLE_DIR),
-              "script_ok": w.script_page.script is not None}
+              "script_ok": w.script_page.script is not None, "ok": False}
+    ok = False
+    res = None
     try:
+        out.mkdir(parents=True, exist_ok=True)
         w.grab().save(str(out / "window.png"))
         from ..assets import AssetResolver
         from ..render import render_video
         res = AssetResolver()
         logs = []
         mp4 = render_video(w.script_page.script, out / "render", log=logs.append, resolver=res)
-        res.close()
+        if not mp4.exists() or mp4.stat().st_size == 0:
+            raise RuntimeError("selftest 沒有產生 MP4")
         result.update(mp4=str(mp4), mp4_size=mp4.stat().st_size, log=logs[-3:])
         from ..cutout import remove_background_ai  # noqa: F401  確認 rembg 有被打包
         result["rembg_import"] = True
+        result["ok"] = True
+        ok = True
     except Exception:
         result["error"] = traceback.format_exc()
-    (out / "selftest.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
-    app.quit()
+    finally:
+        if res is not None:
+            res.close()
+        try:
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "selftest.json").write_text(json.dumps(result, ensure_ascii=False, indent=1),
+                                               encoding="utf-8")
+        except OSError:
+            pass      # 連輸出資料夾都不能寫：ExitCode 會是 1，建置腳本會失敗
+    app.exit(0 if ok else 1)

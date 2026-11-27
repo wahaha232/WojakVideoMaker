@@ -5,7 +5,7 @@ from unittest import mock
 
 from wojak import assets
 from wojak.assets import AssetResolver
-from wojak.compose import render_card, render_dialog_line
+from wojak.compose import font, render_card, render_dialog_line
 from wojak.script import load_script_text
 
 SCRIPT = """title: 測試
@@ -39,6 +39,14 @@ class ComposeTests(unittest.TestCase):
             self.assertEqual(img.mode, "RGB")
             self.assertIn(("wojak", "smile"), resolver.report)
             self.assertIn(("npc", "neutral"), resolver.report)
+
+    def test_font_error_lists_candidates(self):
+        font.cache_clear()
+        with mock.patch("wojak.compose.FONT_CANDIDATES", ["C:/no/such/font.ttf"]):
+            with self.assertRaises(FileNotFoundError) as cm:
+                font(20)
+            self.assertIn("C:/no/such/font.ttf", str(cm.exception))
+        font.cache_clear()   # 不讓失敗的候選清單留在快取狀態（例外不會被快取，但保持乾淨）
 
 
 if __name__ == "__main__":

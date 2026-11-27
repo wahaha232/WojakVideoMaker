@@ -4,19 +4,24 @@
 除了基本操作，也涵蓋 2026-11-27 的修正：背景匯入、預覽字幕同步、未存檔提醒、
 試聽工作清理、空素材阻擋、算圖取消與不留半成品。
 """
+import shutil
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from PIL import Image, ImageChops, ImageDraw  # noqa: E402
 from PySide6.QtCore import QThread, QTimer  # noqa: E402
+from PySide6.QtGui import QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox  # noqa: E402
 
 from wojak.gui.main_window import MainWindow  # noqa: E402
+from wojak.gui.preview_page import PreviewPage  # noqa: E402
 from wojak.gui.script_page import EXAMPLES  # noqa: E402
+from wojak.script import load_script_text  # noqa: E402
 
 out = ROOT / "tmp" / "gui"
 out.mkdir(parents=True, exist_ok=True)
@@ -213,6 +218,19 @@ def step3():
     ok = 2 in pp.cache and not pp.cache[2].isNull() and pp.cache[2].width() == 1920
     pp.regenerate_current()
     add("預覽＋重新產生", ok and 2 in pp.cache, pp.caption.text()[:60])
+
+    # 預覽快取上限（避免長劇本把幾十張 1920x1080 都留在記憶體）
+    lines = "\n".join(f"      - {{who: a, emotion: neutral, text: 第{i}句}}" for i in range(40))
+    script40 = load_script_text("title: 快取\ncharacters:\n  a: {asset: wojak}\nscenes:\n"
+                                "  - type: dialog\n    lines:\n" + lines + "\n")
+    pp2 = PreviewPage(lambda: SimpleNamespace(report={}), lambda: None)
+    pp2.set_script(script40)
+    pp2.render_row = lambda row: QPixmap(8, 8)
+    for r in range(40):
+        pp2.show_row(r)
+    add("預覽快取上限", len(pp2.cache) == pp2.CACHE_LIMIT and 0 not in pp2.cache
+        and 39 in pp2.cache, len(pp2.cache))
+    pp2.deleteLater()
     QTimer.singleShot(300, guard(step_preview_shot))
 
 
@@ -254,22 +272,28 @@ def wait_output(n):
 def step_cancel():
     op = w.output_page
     folder = ROOT / "tmp" / "gui_cancel"
+    other = ROOT / "tmp" / "gui_cancel_other"
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.rmtree(other, ignore_errors=True)
     op.out_dir.setText(str(folder))
     op.start()
     add("取消按鈕可用", op.btn_cancel.isEnabled(), "")
-    QTimer.singleShot(600, guard(lambda: do_cancel(op, folder, time.time())))
+    QTimer.singleShot(600, guard(lambda: do_cancel(op, folder, other, time.time())))
 
 
-def do_cancel(op, folder, t0):
+def do_cancel(op, folder, other, t0):
+    op.out_dir.setText(str(other))     # 模擬使用者在算圖中改了輸出路徑
     op.cancel()
+
     def poll(n=0):
         if op.worker and op.worker.isRunning() and n < 100:
             QTimer.singleShot(100, guard(lambda: poll(n + 1)))
             return
         elapsed = time.time() - t0
         add("取消數秒內停止", elapsed < 10 and "取消" in op.status.text(), f"{elapsed:.2f}s")
-        add("取消不留半成品", not list(folder.glob("*.mp4")) and not (folder / "frames").exists(),
-            str(folder))
+        add("取消清理用實際算圖資料夾",
+            not list(folder.glob("*.mp4")) and not (folder / "frames").exists() and not other.exists(),
+            f"{folder} / {other}")
         finish()
     poll()
 

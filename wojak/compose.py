@@ -20,7 +20,15 @@ SIZE = (1920, 1080)
 FONT_CANDIDATES = [
     r"C:\Windows\Fonts\msjhbd.ttc",
     r"C:\Windows\Fonts\msjh.ttc",
+    r"C:\Windows\Fonts\msyhbd.ttc",
+    r"C:\Windows\Fonts\msyh.ttc",
+    r"C:\Windows\Fonts\simhei.ttf",
+    r"C:\Windows\Fonts\simsun.ttc",
     r"C:\Windows\Fonts\NotoSansTC-VF.ttf",
+    r"C:\Windows\Fonts\NotoSansCJK-Regular.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
 ]
 NO_LINE_START = set("，。！？、；：」』）】…—,.!?;:)]")
 CACHE_DIR = paths.CACHE_DIR / "placeholder"
@@ -31,7 +39,7 @@ def font(size: int) -> ImageFont.FreeTypeFont:
     for p in FONT_CANDIDATES:
         if os.path.exists(p):
             return ImageFont.truetype(p, size)
-    raise FileNotFoundError("找不到中文字型（微軟正黑體或 Noto Sans TC）")
+    raise FileNotFoundError("找不到中文字型，已嘗試：\n" + "\n".join(FONT_CANDIDATES))
 
 
 def wrap_text(text: str, fnt: ImageFont.FreeTypeFont, max_width: int) -> list[str]:

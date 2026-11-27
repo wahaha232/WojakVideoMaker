@@ -95,12 +95,25 @@ class RenderVideoTests(unittest.TestCase):
         self.assertTrue(mp4.exists())
         self.assertFalse(list(out.glob(".*.tmp.mp4")))
 
-    def test_burn_saves_one_frame_per_sentence(self):
+    def test_burn_saves_one_frame_per_sentence_and_lead_in(self):
         script = load_script_text(SCRIPT_TWO)
         out = self.base / "out"
         render_video(script, out, log=lambda *_: None, burn_subtitles=True)
         names = sorted(p.name for p in (out / "frames").glob("*.png"))
-        self.assertEqual(names, ["scene01.png", "scene02_line01_01.png", "scene02_line01_02.png"])
+        self.assertEqual(names, ["scene01.png", "scene02_line01_01.png", "scene02_line01_02.png",
+                                 "scene02_line01_lead.png"])
+        # 第一句字幕要等 LEAD_IN 結束才出現（卡 0.5 秒 + lead-in 0.15 秒）
+        srt = (out / "subtitles.srt").read_text(encoding="utf-8")
+        self.assertIn("00:00:00,650 -->", srt)
+
+    def test_thumbnail_failure_does_not_fail_video(self):
+        script = load_script_text(SCRIPT_TWO)
+        out = self.base / "out"
+        logs = []
+        with mock.patch("wojak.publish.write_upload_info", side_effect=RuntimeError("縮圖壞了")):
+            mp4 = render_video(script, out, log=logs.append, burn_subtitles=False)
+        self.assertTrue(mp4.exists())
+        self.assertTrue(any("縮圖" in ln for ln in logs))
 
     def test_cancel_before_start_raises_and_leaves_no_mp4(self):
         script = load_script_text(SCRIPT_TWO)

@@ -16,6 +16,7 @@ import threading
 import time
 import uuid
 import wave
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,7 +28,7 @@ RETRIES = 3
 YUNJHE_VOICE = "zh-TW-YunJheNeural"       # 台灣男聲，實測常失敗
 FALLBACK_VOICE = "zh-CN-YunxiNeural"      # YunJhe 失敗時自動改用
 CACHE_DIR = paths.CACHE_DIR / "tts"
-_cache_locks: dict[str, threading.Lock] = {}
+_cache_locks: "weakref.WeakValueDictionary[str, threading.Lock]" = weakref.WeakValueDictionary()
 _cache_locks_guard = threading.Lock()
 
 
@@ -116,6 +117,12 @@ def _speak_cached(text: str, voice: str, cache_dir: Path, key: str) -> Speech:
             used_voice = raw.get("voice", voice)
         elif isinstance(raw, list):                    # 舊版：只有 marks 陣列
             marks = raw
+        if marks is not None:
+            try:                                       # 快取 WAV 損壞就重新產生
+                if wav_duration(wav) <= 0:
+                    marks = None
+            except Exception:
+                marks = None
     if marks is None:
         # 同一個 key 可能被多個執行緒同時產生（算圖＋試聽）；先寫到各自的暫存檔，
         # 完成後再用 os.replace() 原子替換，避免讀到寫到一半的檔案。
