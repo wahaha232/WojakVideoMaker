@@ -2,7 +2,7 @@
 
 - 專案：`D:\Claude\WojakVideoMaker`
 - 分支：`master`
-- 最新 commit：`8d47f8c`（交接文件另有一筆提交，請以 `git log -1` 為準）
+- 最新 commit：`89caf1e`（交接文件另有一筆提交，請以 `git log -1` 為準）
 - GitHub：https://github.com/wahaha232/WojakVideoMaker（private）
 - 目前狀態：**P0～P2 全部完成並驗證**；沒有已知的程式修正待辦。**這台電腦不下載素材**，家裡 PC 先測試，經使用者同意再下載。
 
@@ -36,7 +36,7 @@
 | P2-6 補 cutout／compose／placeholder／render 測試 | 完成 | 單元 **40 個通過（1 skip）** |
 | P2-7 selftest 參數／過時註解／重複檢查 | 完成 | exe 缺參數 4 秒內 Exit 2；不再開介面卡住 |
 
-最後一輪回歸：
+13:55 前回歸：
 
 - 單元測試：**40 個通過（1 skip）**
 - `tools\gui_smoke.py`：**31 項通過**
@@ -52,6 +52,14 @@ GitHub 全新 clone 驗證（2026-11-27 13:40）：
 - 卡片劇情實際算出 **0.50 秒 MP4**，不需要本地 `assets` 或模型。
 - `dataset plan` 實測 **6,448 張、1,378.6 MB（無上限）**；只抓清單，沒有下載。
 - 新電腦 clone 後先用暫用圖測試；經使用者同意再執行 `setup` 下載。
+
+18:00～18:21 再回歸（2026-11-27）：
+
+- 單元測試：**41 個通過（1 skip）**（新增 dataset.plan 無上限測試）。
+- `gui_smoke`：**31 項通過**（兩個情境）；`gui_flow_test`：**10 項通過**。
+- 重新打包後 exe `--selftest`：**Exit Code 0**（32.08 秒 MP4、978,295 bytes）；缺參數 **Exit 2**。
+- `dataset plan` 無上限：6,448 張、1,378.6 MB；`--limit-mb 100`：512 張、96.7 MB（只看計畫，無下載）。
+- 再次清理 `tmp`、`build`、`assets/cache`，約省 66.4 MB；保留 `dist`、`assets/library`、`output`。
 
 ## 待完成／未驗證
 

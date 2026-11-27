@@ -240,3 +240,14 @@
 - 下載政策：這台電腦不下載素材／模型；家裡 PC 先測試，經使用者同意再下載
 - 已 commit／push，並發 Telegram 交接報告
 - 18:00～18:55 再回歸／檢查（不下載）；18:55 收尾 push；19:00 家裡 PC 接手
+
+### 2026-11-27（五）18:00～18:55 回歸
+
+- 執行者：原電腦 Kilo；時段 18:13～18:22
+- 沒有下載素材或模型；保留現有 `assets/library`
+- 單元測試 **41 個通過（1 skip）**（新增 dataset.plan 預設無上限測試）
+- `gui_smoke` 31 項通過（兩個情境）；`gui_flow_test` 10 項通過（7.97 秒 MP4）
+- 重新打包 exe＋`--selftest` Exit 0（32.08 秒 MP4、978,295 bytes）；缺參數 Exit 2
+- `dataset plan` 無上限 6,448 張／1,378.6 MB；`--limit-mb 100` 512 張／96.7 MB（只跑計畫，沒下載）
+- 再次清理 `tmp`、`build`、`assets/cache`，約省 66.4 MB；保留 `dist`、`assets/library`、`output`
+- 沒有新程式問題；18:55 收尾 push，19:00 家裡 PC 接手
