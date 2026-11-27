@@ -227,3 +227,6 @@
 - 排程：13:55 更新交接並 push；18:00～18:55 再回歸／檢查；18:55 收尾 push；19:00 後家裡 PC 接手
 - 待完成：無程式修正；只剩 AI 去背真實照片、使用者實機試聽；素材庫／模型改用 `python -m wojak setup` 下載
 - 新增下載方式：`python -m wojak setup`（同意範圍素材＋u2net 模型）、`python -m wojak model download`；已實測模型載入，README／HANDOFF 已更新。家中 PC 不再需要從原電腦複製 `assets\library` 或模型。
+- 清理垃圾：刪除 `tmp`、`build`、`assets/cache`、`__pycache__`、`.kilo.lock`、`WojakVideoMaker_全部程式碼.txt`；保留 `.venv`、`assets/library`、`dist`、`output`（約省 90 MB）
+- GitHub 全新 clone 驗證：**單元 40 個通過（1 skip）**、CLI `--help` 正常、卡片劇情實際算出 0.50 秒 MP4（不需要本地素材庫或模型）
+- 新電腦流程：clone → `.venv` → `pip install -r requirements.txt` → `python -m wojak setup` → 可執行

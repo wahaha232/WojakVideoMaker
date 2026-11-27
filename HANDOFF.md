@@ -38,6 +38,13 @@
 - exe `--selftest`：**Exit Code 0**（32.08 秒 MP4、977,198 bytes）
 - exe 缺 `--selftest` 參數：**Exit Code 2，4 秒內結束**
 
+GitHub 全新 clone 驗證（2026-11-27 13:40）：
+
+- 從 GitHub clone 到空資料夾，單元測試 **40 個通過（1 skip）**。
+- `python -m wojak --help` 正常。
+- 卡片劇情實際算出 **0.50 秒 MP4**，不需要本地 `assets` 或模型。
+- 新電腦 clone 後執行 `python -m wojak setup` 下載素材與模型即可使用。
+
 ## 待完成／未驗證
 
 程式修正：**無**。
@@ -86,5 +93,6 @@
 ## 注意
 
 - `.venv`、`assets/library`、`assets/cache`、`output`、`tmp`、`dist`、`build` 不在 git。
+- 本機已清除 `tmp`、`build`、`assets/cache`、`__pycache__`、`.kilo.lock` 與程式碼彙整 txt；保留 `.venv`、`assets/library`、`dist`、`output`。
 - 兩台電腦不要同時修改；動工前先 `git pull`，收工 commit 後再 push。
 - Telegram 報告腳本：`D:\Claude\TELGRAM REPORT\send_report.ps1`（原電腦可用；家裡若沒有就只更新 git）。
