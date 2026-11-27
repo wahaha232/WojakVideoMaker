@@ -2,9 +2,16 @@
 
 - 專案：`D:\Claude\WojakVideoMaker`
 - 分支：`master`
-- 最新 commit：`233c88d`（本文件提交後會再更新）
+- 最新 commit：`8d47f8c`（交接文件另有一筆提交，請以 `git log -1` 為準）
 - GitHub：https://github.com/wahaha232/WojakVideoMaker（private）
-- 目前狀態：**P0～P2 全部完成並驗證**；沒有已知的程式修正待辦
+- 目前狀態：**P0～P2 全部完成並驗證**；沒有已知的程式修正待辦。**這台電腦不下載素材**，家裡 PC 先測試，經使用者同意再下載。
+
+## 下載政策（2026-11-27）
+
+- **這台電腦**：不下載素材或模型；保留現有 `assets/library`（117 MB）。
+- **家裡 PC**：先測試；經使用者明確同意後才執行 `setup`／`dataset download`／`model download`。
+- 素材同意範圍 22 個分類，預設不限總量（全部約 **1,378.6 MB**）；rembg u2net 模型約 176 MB。
+- `dataset plan` 只抓檔清單，不會下載圖片。
 
 ## 已完成（含驗證）
 
@@ -43,7 +50,8 @@ GitHub 全新 clone 驗證（2026-11-27 13:40）：
 - 從 GitHub clone 到空資料夾，單元測試 **40 個通過（1 skip）**。
 - `python -m wojak --help` 正常。
 - 卡片劇情實際算出 **0.50 秒 MP4**，不需要本地 `assets` 或模型。
-- 新電腦 clone 後執行 `python -m wojak setup` 下載素材與模型即可使用。
+- `dataset plan` 實測 **6,448 張、1,378.6 MB（無上限）**；只抓清單，沒有下載。
+- 新電腦 clone 後先用暫用圖測試；經使用者同意再執行 `setup` 下載。
 
 ## 待完成／未驗證
 

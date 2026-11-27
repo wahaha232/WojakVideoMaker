@@ -225,10 +225,18 @@
 - 單元測試 **40 個通過（1 skip）**；exe 重新打包後 selftest 仍 Exit 0
 - 建立 `HANDOFF.md`：列出已完成 18 項、待完成（僅驗證與使用者事項）、18:00～18:55 接續、19:00 家裡 PC 接手步驟
 - 排程：13:55 更新交接並 push；18:00～18:55 再回歸／檢查；18:55 收尾 push；19:00 後家裡 PC 接手
-- 待完成：無程式修正；只剩 AI 去背真實照片、使用者實機試聽；素材庫／模型改用 `python -m wojak setup` 下載
-- 新增下載方式：`python -m wojak setup`（同意範圍素材＋u2net 模型）、`python -m wojak model download`；已實測模型載入，README／HANDOFF 已更新。家中 PC 不再需要從原電腦複製 `assets\library` 或模型。
+- 待完成：無程式修正；只剩 AI 去背真實照片、使用者實機試聽；這台電腦不下載素材，家裡 PC 測試後經同意再下載
+- 新增下載方式：`python -m wojak setup`（同意範圍素材＋u2net 模型）、`python -m wojak model download`；已實測模型載入，README／HANDOFF 已更新。這台電腦不下載素材；家裡 PC 先測試再下載。
 - 清理垃圾：刪除 `tmp`、`build`、`assets/cache`、`__pycache__`、`.kilo.lock`、`WojakVideoMaker_全部程式碼.txt`；保留 `.venv`、`assets/library`、`dist`、`output`（約省 90 MB）
 - GitHub 全新 clone 驗證：**單元 40 個通過（1 skip）**、CLI `--help` 正常、卡片劇情實際算出 0.50 秒 MP4（不需要本地素材庫或模型）
-- 新電腦流程：clone → `.venv` → `pip install -r requirements.txt` → `python -m wojak setup` → 可執行
+- 新電腦流程：clone → `.venv` → `pip install -r requirements.txt` → 先用暫用圖測試 → 經使用者同意再 `python -m wojak setup` 下載素材／模型
 - 素材下載取消總量上限（2026-11-27 使用者指示）：`dataset`／`setup` 預設**不限總量**；`dataset plan` 實測 6,448 張、1,378.6 MB（可加 `--limit-mb` 自行限制）。人物／表情／場景與手動匯入都沒有檔案大小限制。
 - 2026-11-27 使用者指示：**現在不要下載**。只跑過 `dataset plan`（抓檔清單，沒有下載圖片／模型）；沒有執行 `setup`、`dataset download`、`model download`。**這台電腦不下載素材**，本機保留現有 `assets/library`；家裡 PC 先測試，經使用者明確同意後再下載。
+
+### 2026-11-27（五）13:55 交接完成
+
+- 交接文件 `HANDOFF.md` 已更新；交接前最新 commit `8d47f8c`（本文件另有一筆提交，請以 `git log -1` 為準）
+- 驗證：單元 **40 個通過（1 skip）**；`dataset plan` 6,448 張、1,378.6 MB（只抓清單、無下載）；GitHub 全新 clone 單元 40 通過＋卡片 MP4 0.50 秒；exe selftest Exit 0、缺參數 Exit 2
+- 下載政策：這台電腦不下載素材／模型；家裡 PC 先測試，經使用者同意再下載
+- 已 commit／push，並發 Telegram 交接報告
+- 18:00～18:55 再回歸／檢查（不下載）；18:55 收尾 push；19:00 家裡 PC 接手
