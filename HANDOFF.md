@@ -52,24 +52,25 @@ GitHub 全新 clone 驗證（2026-11-27 13:40）：
 只剩驗證與使用者事項：
 
 1. **AI 去背（rembg）**：已加下載指令 `python -m wojak model download`；原電腦模型已存在，但 AI 去背路徑仍沒有用真實照片實測。
-2. **素材庫**：`assets/library` 不在 git；家中 PC 用 `python -m wojak setup` 依同意範圍下載（22 分類、預設不限總量，全部約 1,378 MB），不用從原電腦複製。
+2. **素材庫**：`assets/library` 不在 git；**這台電腦不下載素材**。家裡 PC 先測試，經使用者明確同意後再下載（22 分類、預設不限總量，全部約 1,378 MB）。
 3. **實機試聽／試用**：自動測試聽不到聲音，請使用者開 exe 實際看影片、聽配音。
 4. **政治／國旗變體**：請使用者在素材庫手動隱藏。
 
 ## 18:00～18:55 接續（原電腦）
 
 1. 先 `git pull origin master`，讀 `HANDOFF.md`、`PROGRESS.md`、`BUGFIX_清單_2026-11-27.md`。
-2. 再跑一次完整回歸（單元、gui_smoke、gui_flow、exe selftest）。
-3. 若發現殘留問題，照 Bug 清單規則修正、驗證、commit（訊息開頭寫編號）。
-4. **18:55 前**停止新項目，更新本文件與 PROGRESS，commit、push、發 Telegram。
-5. 19:00 後由家裡 PC 接手，不再修改。
+2. **不要下載素材或模型**：不執行 `setup`／`dataset download`／`model download`；這台電腦保留現有 `assets/library`。
+3. 再跑一次完整回歸（單元、gui_smoke、gui_flow、exe selftest）。
+4. 若發現殘留問題，照 Bug 清單規則修正、驗證、commit（訊息開頭寫編號）。
+5. **18:55 前**停止新項目，更新本文件與 PROGRESS，commit、push、發 Telegram。
+6. 19:00 後由家裡 PC 接手，不再修改。
 
 ## 19:00 家裡 PC 接手
 
 1. `git pull origin master`（private repo 需先登入 GitHub）。
 2. 讀 `HANDOFF.md`、`PROGRESS.md`、`BUGFIX_清單_2026-11-27.md`。
 3. 安裝環境：`py -3.12 -m venv .venv`、`.\.venv\Scripts\python -m pip install -r requirements.txt`。
-4. **先不要下載素材或模型（2026-11-27 使用者指示）**。缺少素材時先用暫用圖；等使用者明確同意後才執行：
+4. **先不要下載素材或模型（2026-11-27 使用者指示）**。缺少素材時先用暫用圖；等使用者在家裡測試後明確同意，才執行：
    ```powershell
    .\.venv\Scripts\python -m wojak setup
 
