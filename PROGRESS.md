@@ -180,3 +180,11 @@
 - K6 ✅：更新 README（男聲備援、角色預設圖、表情標記、字幕設定、打包大小、selftest 指令）、寫 `reports\結案報告_2026-11-26.md`、PROGRESS 標記結案
 - 最終回歸：單元 17 個、gui_smoke 18 項、gui_flow_test 10 項、exe selftest 全部通過
 - 專案狀態：**已結案，等使用者實機試用**；仍需使用者：原 2 政治變體隱藏、原 7 實機試聽試用
+
+### 2026-11-27（五）
+
+- 執行者：Kilo；早上（實際動工時段 12:00～14:00）
+- 依使用者提供的問題清單，建立 `BUGFIX_清單_2026-11-27.md`（P0／P1／P2 詳細內容與驗收），並把 18 個項目列進「Kilo 工作清單」
+- 更新「跨電腦接續（GitHub）」：遠端 `https://github.com/wahaha232/WojakVideoMaker`（private）、clone／pull、測試與 exe selftest 指令
+- 已建立 GitHub private repo 並推送 `master`，家用 Kilo 可直接 pull 接續
+- 12:00 起從 P0-1 開始修正；本機已排定 12:00 喚醒，若改由家用電腦接手，避免兩台同時修改
