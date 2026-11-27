@@ -27,6 +27,28 @@ RETRIES = 3
 YUNJHE_VOICE = "zh-TW-YunJheNeural"       # 台灣男聲，實測常失敗
 FALLBACK_VOICE = "zh-CN-YunxiNeural"      # YunJhe 失敗時自動改用
 CACHE_DIR = paths.CACHE_DIR / "tts"
+_cache_locks: dict[str, threading.Lock] = {}
+_cache_locks_guard = threading.Lock()
+
+
+def _cache_lock(key: str) -> threading.Lock:
+    with _cache_locks_guard:
+        lock = _cache_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _cache_locks[key] = lock
+        return lock
+
+
+def _replace_with_retry(src: Path, dst: Path, attempts: int = 8) -> None:
+    for i in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i + 1 == attempts:
+                raise
+            time.sleep(0.05 * (i + 1))
 
 
 @dataclass
@@ -75,6 +97,11 @@ def _synthesize_retry(text: str, voice: str, mp3: Path) -> list[dict]:
 def speak(text: str, voice: str, cache_dir: Path = CACHE_DIR) -> Speech:
     cache_dir.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha1(f"{voice}\n{text}".encode("utf-8")).hexdigest()[:16]
+    with _cache_lock(key):
+        return _speak_cached(text, voice, cache_dir, key)
+
+
+def _speak_cached(text: str, voice: str, cache_dir: Path, key: str) -> Speech:
     wav = cache_dir / f"{key}.wav"
     meta = cache_dir / f"{key}.json"
     used_voice = voice
@@ -116,11 +143,11 @@ def speak(text: str, voice: str, cache_dir: Path = CACHE_DIR) -> Speech:
                             "-ac", "1", "-ar", str(SAMPLE_RATE), "-sample_fmt", "s16", str(tmp_wav)], check=True,
                            **proc.no_window_kwargs())
             # wav 先就緒，最後才發布 json；讀取端只要看到 json 就一定有完整的 wav。
-            os.replace(tmp_wav, wav)
+            _replace_with_retry(tmp_wav, wav)
             tmp_mp3.unlink(missing_ok=True)
             tmp_meta.write_text(json.dumps({"voice": used_voice, "marks": marks}, ensure_ascii=False),
                                 encoding="utf-8")
-            os.replace(tmp_meta, meta)
+            _replace_with_retry(tmp_meta, meta)
         finally:
             for p in (tmp_mp3, tmp_wav, tmp_meta):
                 p.unlink(missing_ok=True)
