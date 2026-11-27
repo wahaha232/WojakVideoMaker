@@ -82,20 +82,22 @@ class MainWindow(QMainWindow):
 def run(argv=None) -> int:
     import sys
     app = QApplication(argv or sys.argv)
+    args = argv or sys.argv
+    selftest_out: Path | None = None
+    if "--selftest" in args:
+        idx = args.index("--selftest")
+        if idx + 1 >= len(args):
+            print("--selftest 需要輸出資料夾參數，例如：--selftest tmp\\exe_selftest", file=sys.stderr)
+            return 2
+        selftest_out = Path(args[idx + 1])
     w = MainWindow()
     example = EXAMPLES / "第一天上班.yaml"
     if example.exists():
         w.script_page.load_file(example)
     w.show()
-    args = argv or sys.argv
-    if "--selftest" in args:
-        idx = args.index("--selftest")
-        if idx + 1 < len(args):
-            out = Path(args[idx + 1])
-            from PySide6.QtCore import QTimer
-            QTimer.singleShot(1000, lambda: _selftest(app, w, out))
-        else:
-            print("--selftest 需要輸出資料夾參數，例如：--selftest tmp\\exe_selftest", file=sys.stderr)
+    if selftest_out is not None:
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(1000, lambda: _selftest(app, w, selftest_out))
     return app.exec()
 
 

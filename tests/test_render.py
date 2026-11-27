@@ -132,6 +132,36 @@ class RenderVideoTests(unittest.TestCase):
         self.assertGreaterEqual(state["max"], 2)       # 真的有並行（上限 3）
         self.assertLessEqual(state["max"], 3)
 
+    def test_rerender_clears_old_frames(self):
+        script = load_script_text(SCRIPT_TWO)
+        out = self.base / "out_rerender"
+        render_video(script, out, log=lambda *_: None, burn_subtitles=True)
+        self.assertTrue((out / "frames" / "scene02_line01_01.png").exists())
+        render_video(script, out, log=lambda *_: None, burn_subtitles=False)
+        names = sorted(p.name for p in (out / "frames").glob("*.png"))
+        self.assertEqual(names, ["scene01.png", "scene02_line01.png"])
+
+    def test_cancel_during_tts_prefetch(self):
+        lines = "\n".join(f"      - {{who: a, emotion: neutral, text: 第{i}句。}}" for i in range(6))
+        script = load_script_text("title: 取消\ncharacters:\n  a: {asset: wojak}\nscenes:\n"
+                                  "  - type: dialog\n    lines:\n" + lines + "\n")
+        event = threading.Event()
+
+        def slow_speak(text, voice):
+            time.sleep(0.2)
+            return fake_speech(self.base, text, voice)
+
+        with mock.patch.object(tts, "speak", side_effect=slow_speak):
+            timer = threading.Timer(0.1, event.set)
+            timer.start()
+            try:
+                with self.assertRaises(RenderCancelled):
+                    render_video(script, self.base / "out_cancel", log=lambda *_: None, cancel_event=event)
+            finally:
+                timer.cancel()
+        time.sleep(0.3)                                 # 讓背景 TTS 執行緒收尾
+        self.assertFalse(list((self.base / "out_cancel").glob("*.mp4")))
+
 
 
 class RenderTests(unittest.TestCase):

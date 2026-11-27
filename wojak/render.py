@@ -95,6 +95,9 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
             progress(step, total_steps)
 
     frames_dir = out / "frames"
+    if frames_dir.exists():                 # 重新算圖前清掉舊 frames，避免殘留檔誤導預覽／測試
+        for old in frames_dir.glob("*.png"):
+            old.unlink(missing_ok=True)
     frames_dir.mkdir(parents=True, exist_ok=True)
     segments: list[Segment] = []
     audio: list[tuple[str, object]] = []
