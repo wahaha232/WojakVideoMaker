@@ -1,4 +1,4 @@
-r"""完整流程整合測試（D8）：只透過介面操作，從貼上劇情到算出 MP4。
+﻿r"""完整流程整合測試（D8）：只透過介面操作，從貼上劇情到算出 MP4。
 用法：.venv\Scripts\python tools\gui_flow_test.py
 1. 劇情頁貼上新劇情（含格式錯誤 → 修正）
 2. 角色設定頁：把 a 角色指定成素材庫固定一張（#編號），改聲音，套用
@@ -55,6 +55,17 @@ def check(name, ok, detail=""):
     results.append((name, bool(ok), detail))
 
 
+def guard(fn):
+    def wrapped(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            app.exit(2)
+    return wrapped
+
+
 def s1():
     sp = w.script_page
     sp.editor.setPlainText(BAD)       # 模擬貼上
@@ -64,7 +75,7 @@ def s1():
     sp.check()
     check("修正後通過", sp.script is not None, sp.status.text()[-40:])
     w.tabs.setCurrentIndex(1)
-    QTimer.singleShot(300, s2)
+    QTimer.singleShot(300, guard(s2))
 
 
 def s2():
@@ -79,7 +90,7 @@ def s2():
     check("套用：素材與聲音", s and s.characters["a"].asset == f"#{PICK_ID}" and s.characters["b"].voice == "zh-CN-YunjianNeural",
           (s.characters["a"].asset, s.characters["b"].voice) if s else None)
     w.tabs.setCurrentIndex(3)
-    QTimer.singleShot(300, s3)
+    QTimer.singleShot(300, guard(s3))
 
 
 def s3():
@@ -101,13 +112,13 @@ def s3():
     check("字幕設定會記住且可關閉", remembered and not op.burn_subtitles.isChecked(), remembered)
     op.out_dir.setText(str(out / "render"))
     op.start()
-    QTimer.singleShot(500, lambda: wait(0))
+    QTimer.singleShot(500, guard(lambda: wait(0)))
 
 
 def wait(n):
     op = w.output_page
     if op.worker.isRunning() and n < 300:
-        QTimer.singleShot(500, lambda: wait(n + 1))
+        QTimer.singleShot(500, guard(lambda: wait(n + 1)))
         return
     w.grab().save(str(out / "3_output.png"))
     mp4 = op.last_mp4
@@ -121,7 +132,7 @@ def wait(n):
         frame = out / "frame_line1.png"
         subprocess.run([ffmpeg_exe(), "-loglevel", "error", "-y", "-ss", "3.5", "-i", mp4, "-frames:v", "1", str(frame)])
         rendered = Image.open(frame).convert("RGB")
-        expected = Image.open(sorted((out / "render" / "frames").glob("scene02_line01_*.png"))[0]).convert("RGB")
+        expected = Image.open(sorted((out / "render" / "frames").glob("scene02_line01*.png"))[0]).convert("RGB")
         diff = ImageChops.difference(rendered, expected).convert("L")
         mean = sum(diff.histogram()[i] * i for i in range(256)) / (rendered.width * rendered.height)
         check("影片畫面＝指定素材的畫面", mean < 3, f"平均差異 {mean:.2f}")
@@ -137,10 +148,12 @@ def wait(n):
         check("SRT 照常輸出", srt.exists() and "-->" in srt.read_text(encoding="utf-8"), str(srt))
     w.output_page.burn_subtitles.setChecked(ORIG_BURN)
     for r in results:
-        print(("通過" if r[1] else "失敗"), r[0], r[2])
+        print(("通過" if r[1] else "失敗"), r[0], r[2], flush=True)
+    # 測試過程改過劇情（dirty），關窗會跳未存檔提醒；自動測試直接選「是」。
+    QMessageBox.question = lambda *a, **k: QMessageBox.Yes
     app.quit()
 
 
-QTimer.singleShot(800, s1)
+QTimer.singleShot(800, guard(s1))
 app.exec()
 sys.exit(0 if results and all(r[1] for r in results) else 1)

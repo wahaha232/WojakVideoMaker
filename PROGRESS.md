@@ -1,4 +1,4 @@
-# 開發進度
+﻿# 開發進度
 
 排程見 SCHEDULE.md，規格見 PLAN.md。
 
@@ -6,11 +6,11 @@
 
 ## 目前狀態
 
-- 專案狀態：第一階段**已結案**（D1～D9、K1～K6）；2026-11-27 起進行 Bug 修正（P0→P2），12:00 開始
-- 已完成：規劃、排程、D1～D9、K1～K6（男聲備援、角色預設圖、表情標記、字幕設定、重新打包、結案）、README
-- 下一個要做：**P0-1**（`tools/build_exe.ps1` 路徑與 `.spec` 打包）
+- 專案狀態：Bug 修正 P0～P2 **全部完成**（2026-11-27 家用 Kilo 接手；D1～D9、K1～K6 早已結案），等使用者驗收
+- 已完成：規劃、排程、D1～D9、K1～K6、2026-11-27 的 P0-1～P2-7 共 18 項、README
+- 下一個要做：無（18 項皆完成並驗證）。建議使用者：從原電腦複製 `assets\library` 與 `%USERPROFILE%\.rembg\models` 後再實機試用
 - 清單：`BUGFIX_清單_2026-11-27.md`（詳細）＋下面「Kilo 工作清單」
-- GitHub：https://github.com/wahaha232/WojakVideoMaker（private，家用電腦可 clone/pull 接續）
+- GitHub：https://github.com/wahaha232/WojakVideoMaker（private，家用電腦可 clone/pull 接續；主分支 `master`）
 - 結案報告：`reports\結案報告_2026-11-26.md`
 - 注意：exe `--selftest` 要帶輸出資料夾，例如 `.\dist\WojakVideoMaker\WojakVideoMaker.exe --selftest "D:\Claude\WojakVideoMaker\tmp\exe_selftest"`，並先設 `WOJAK_HOME=D:\Claude\WojakVideoMaker`；只寫 `--selftest` 會開介面並卡住。
 
@@ -33,24 +33,24 @@
 
 | 編號 | 項目 | 優先 | 狀態 |
 |---|---|---|---|
-| P0-1 | `tools/build_exe.ps1` 路徑修復、改用 `.spec` 打包 | P0 | ⬜ |
-| P0-2 | Windows subprocess 加 `CREATE_NO_WINDOW` | P0 | ⬜ |
-| P0-3 | `frames.txt` 路徑跳脫單引號 | P0 | ⬜ |
-| P0-4 | `AssetResolver` 移除類別層級 `lru_cache`、`Image.open` 用 `with` | P0 | ⬜ |
-| P1-1 | TTS 暫存檔原子寫入，避免競態 | P1 | ⬜ |
-| P1-2 | 白底去背改用獨立遮罩，避免洋紅誤刪 | P1 | ⬜ |
-| P1-3 | rembg 匯入搬到背景執行緒＋進度 | P1 | ⬜ |
-| P1-4 | 算圖取消機制、關閉不卡 60 秒、空路徑防呆 | P1 | ⬜ |
-| P1-5 | 預覽同步「燒入底部字幕」設定 | P1 | ⬜ |
-| P1-6 | 接上未存檔提醒 `ask_discard()` | P1 | ⬜ |
-| P1-7 | 試聽 job 清理、空 asset 不寫回 YAML | P1 | ⬜ |
-| P2-1 | 背景漸層快取 | P2 | ⬜ |
-| P2-2 | 關閉字幕時不重複存相同 PNG | P2 | ⬜ |
-| P2-3 | 封裝 `list_characters()`、`RETURNING id`、合併 UPDATE | P2 | ⬜ |
-| P2-4 | TTS 有限並行合成 | P2 | ⬜ |
-| P2-5 | gui_smoke 現場產生測試圖 | P2 | ⬜ |
-| P2-6 | 補 cutout／compose／render 單元測試 | P2 | ⬜ |
-| P2-7 | 零星清理（重複檢查、selftest 參數、過時註解） | P2 | ⬜ |
+| P0-1 | `tools/build_exe.ps1` 路徑修復、改用 `.spec` 打包 | P0 | ✅ 家用電腦實跑打包＋selftest 通過|
+| P0-2 | Windows subprocess 加 `CREATE_NO_WINDOW` | P0 | ✅ exe 算圖 12.8 秒、輪詢 ConsoleWindowClass 視窗 0 次|
+| P0-3 | `frames.txt` 路徑跳脫單引號 | P0 | ✅ 含單引號資料夾實際算出 2.93 秒 MP4|
+| P0-4 | `AssetResolver` 移除類別層級 `lru_cache`、`Image.open` 用 `with` | P0 | ✅ 單元測試（弱引用可回收、檔案可刪除）|
+| P1-1 | TTS 暫存檔原子寫入，避免競態 | P1 | ✅ 兩執行緒同 key 併發測試、無 .tmp 殘留|
+| P1-2 | 白底去背改用獨立遮罩，避免洋紅誤刪 | P1 | ✅ 洋紅像素保留、白底透明單元測試|
+| P1-3 | rembg 匯入搬到背景執行緒＋進度 | P1 | ✅ 背景執行緒＋進度實際匯入；AI 模型未下載故未實測|
+| P1-4 | 算圖取消機制、關閉不卡 60 秒、空路徑防呆 | P1 | ✅ 取消 0.11 秒停止、關窗 0.11 秒、無半成品|
+| P1-5 | 預覽同步「燒入底部字幕」設定 | P1 | ✅ gui_smoke 比對底部平均差異 9.12|
+| P1-6 | 接上未存檔提醒 `ask_discard()` | P1 | ✅ gui_smoke 貼上／開啟／關閉攔截測試|
+| P1-7 | 試聽 job 清理、空 asset 不寫回 YAML | P1 | ✅ gui_smoke 驗證 _jobs 清空與空素材阻擋|
+| P2-1 | 背景漸層快取 | P2 | ✅ 單元測試快取回傳副本、渲染時間下降|
+| P2-2 | 關閉字幕時不重複存相同 PNG | P2 | ✅ 9 格 frames（7 句）＋SRT 7 段；單元測試|
+| P2-3 | 封裝 `list_characters()`、`RETURNING id`、合併 UPDATE | P2 | ✅ 單元測試＋GUI 不再直接碰 lib.db|
+| P2-4 | TTS 有限並行合成 | P2 | ✅ 單元測試最大同時 2～3 句；實際算圖正常|
+| P2-5 | gui_smoke 現場產生測試圖 | P2 | ✅ 不再依賴 tmp/cut/white_bg.jpg|
+| P2-6 | 補 cutout／compose／render 單元測試 | P2 | ✅ 單元測試 38 個通過|
+| P2-7 | 零星清理（重複檢查、selftest 參數、過時註解） | P2 | ✅ 缺參數不崩潰（實跑 exe 4 秒存活）|
 
 ## 待使用者處理
 
@@ -189,3 +189,24 @@
 - 已建立 GitHub private repo 並推送 `master`，家用 Kilo 可直接 pull 接續
 - 排程：12:00～14:00 修正；未完成 18:00～19:00 繼續；19:00 前仍未完成就停止新項目、更新進度、commit、push GitHub，交家裡 Kilo 接續
 - 12:00 起從 P0-1 開始修正；本機已排定 12:00 喚醒，若改由家用電腦接手，避免兩台同時修改
+### 2026-11-27（五）Bug 修正接手（家用 Kilo）
+
+- 執行者：家用 Kilo；時段 09:00～09:55（使用者 08:57 交棒，確認公司電腦已停）
+- 環境差異：這台只有 Python 3.10.6，改用 `py -3.10` 建 `.venv`（SQLite 3.37.2，支援 `RETURNING`）；`requirements.txt` 的 UTF-8 中文註解在 cp950 下會讓 pip 解析失敗，改成 ASCII 註解
+- 素材：這台沒有 `assets\library`，依指示**不下載**資料集與模型；用 Pillow 產生 17 張本機測試圖（`tmp\make_test_library.py`，不進 git）供 gui_smoke／gui_flow 實際跑。原電腦的素材庫與 `%USERPROFILE%\.rembg\models` 仍建議複製過來
+- 完成（P0-1～P2-7 共 18 項，每項都已更新上表並 commit／push）：
+  - P0-1 打包腳本：改用 `.spec`，selftest 輸出 `tmp\exe_selftest`；exe 算出 32.08 秒 MP4、`rembg_import` true
+  - P0-2 `CREATE_NO_WINDOW`：exe 重新算圖 12.8 秒；輪詢 `ConsoleWindowClass` 可見視窗 **0 次**
+  - P0-3 concat 單引號跳脫：`tmp\P0-3_quote's dir` 實際算出 2.93 秒 MP4
+  - P0-4 每個 resolver 自己的快取＋`with Image.open`：弱引用可回收、檔案可刪除
+  - P1-1 TTS 原子寫入：兩執行緒同 key 併發、無 `.tmp` 殘留
+  - P1-2 白底去背獨立遮罩：角色內洋紅像素保留
+  - P1-3 匯入搬到 QThread＋QProgressDialog：gui_smoke 實際白底匯入、進度 1/1；**AI 模型未下載，AI 路徑未實測**
+  - P1-4 取消／關窗／空路徑：取消 0.11 秒停止且無半成品；算圖中關窗 0.11 秒結束；空路徑不啟動
+  - P1-5 預覽同步字幕設定：底部平均差異 9.12
+  - P1-6 未存檔提醒：貼上／開啟／關閉取消都不覆蓋
+  - P1-7 試聽 job 清理＋空 asset 阻擋：`_jobs` 為 0
+  - P2-1 背景快取；P2-2 不燒字幕時 9 格 frames（7 句）、SRT 7 段；P2-3 `list_characters`／`RETURNING`／合併 UPDATE；P2-4 TTS 最多 3 句並行；P2-5 現場產圖；P2-6 新增測試；P2-7 清理
+- 回歸：單元測試 **38 個通過**（1 skip：非 Windows 專用）；gui_smoke **31 項全通過**（退出碼 0）；gui_flow_test **10 項全通過**（7.97 秒 MP4、影格差異 1.35、底部差異 1.74）；exe selftest Exit Code 0（32.08 秒 MP4、664,927 bytes）
+- 未驗證：rembg AI 去背（無模型）、素材庫真實圖片（未複製）、真人試聽
+- 問題：家用電腦 Python 只有 3.10；原素材庫與 rembg 模型需從原電腦補

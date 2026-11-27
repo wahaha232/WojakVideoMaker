@@ -90,6 +90,23 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(guess_emotion("5_Rage/angry_guy.png", "neutral"), "angry")
         self.assertEqual(guess_emotion("5_Doomer/doomer01.png", "neutral"), "neutral")
 
+    def test_add_returns_id_on_conflict(self):
+        a = self.lib.add(self.src / "doomer_cry.png", "doomer", "cry")
+        inside = self.lib.get(a).path(self.lib.root)
+        b = self.lib.add(inside, "doomer", "smile")
+        self.assertEqual(a, b)                         # 同一個檔案更新，id 不變
+        self.assertEqual(self.lib.get(a).emotion, "smile")
+        self.assertEqual(self.lib.count(), 1)
+
+    def test_list_characters(self):
+        a = self.lib.add(self.src / "doomer_cry.png", "Doomer", "cry")
+        self.lib.add(self.src / "chad.jpg", "chad", "smug")
+        self.assertEqual(self.lib.list_characters(), ["chad", "doomer"])
+        self.assertEqual(self.lib.list_characters(order_by_count=True)[0], "chad")
+        self.lib.set_hidden(a, True)
+        self.assertEqual(self.lib.list_characters(), ["chad"])
+        self.assertEqual(self.lib.list_characters(include_hidden=True), ["chad", "doomer"])
+
 
 if __name__ == "__main__":
     unittest.main()

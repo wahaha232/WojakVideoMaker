@@ -122,18 +122,18 @@ class Library:
         thumb, w, h, alpha = self._make_thumb(src, rel)
         if isinstance(tags, list):
             tags = " ".join(tags)
-        cur = self.db.execute(
+        # RETURNING id 在 ON CONFLICT DO UPDATE 時也可靠（SQLite 3.35+，Python 3.10 內建 3.37）。
+        row = self.db.execute(
             """INSERT INTO assets(file, character, emotion, tags, source, width, height, has_alpha, thumb, added_at)
                VALUES(?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(file) DO UPDATE SET character=excluded.character, emotion=excluded.emotion,
                  tags=excluded.tags, source=excluded.source, width=excluded.width, height=excluded.height,
-                 has_alpha=excluded.has_alpha, thumb=excluded.thumb""",
+                 has_alpha=excluded.has_alpha, thumb=excluded.thumb
+               RETURNING id""",
             (rel, character.lower(), emotion.lower(), tags.lower().strip(), source, w, h, int(alpha), thumb,
-             datetime.now().isoformat(timespec="seconds")))
+             datetime.now().isoformat(timespec="seconds"))).fetchone()
         self.db.commit()
-        if cur.lastrowid:
-            return cur.lastrowid
-        return self.db.execute("SELECT id FROM assets WHERE file=?", (rel,)).fetchone()[0]
+        return row[0]
 
     def import_image(self, file: str | Path, character: str, emotion: str = "neutral",
                      tags: str | list[str] = "", cutout_method: str = "auto") -> tuple[int, str]:
@@ -186,9 +186,13 @@ class Library:
 
     def set_tags(self, asset_id: int, character: str | None = None, emotion: str | None = None,
                  tags: str | None = None) -> None:
-        for col, val in (("character", character), ("emotion", emotion), ("tags", tags)):
-            if val is not None:
-                self.db.execute(f"UPDATE assets SET {col}=? WHERE id=?", (val.lower().strip(), asset_id))
+        updates = {col: val.lower().strip()
+                   for col, val in (("character", character), ("emotion", emotion), ("tags", tags))
+                   if val is not None}
+        if not updates:
+            return
+        sql = "UPDATE assets SET " + ", ".join(f"{col}=?" for col in updates) + " WHERE id=?"
+        self.db.execute(sql, (*updates.values(), asset_id))
         self.db.commit()
 
     # ---- 查詢 ----
@@ -227,3 +231,11 @@ class Library:
 
     def count(self) -> int:
         return self.db.execute("SELECT COUNT(*) FROM assets").fetchone()[0]
+
+    def list_characters(self, include_hidden: bool = False, order_by_count: bool = False) -> list[str]:
+        """角色代號清單；GUI 不用再直接碰 lib.db。"""
+        sql = "SELECT character FROM assets"
+        if not include_hidden:
+            sql += " WHERE hidden=0"
+        sql += " GROUP BY character ORDER BY " + ("COUNT(*) DESC, character" if order_by_count else "character")
+        return [r[0] for r in self.db.execute(sql)]
