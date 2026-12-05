@@ -100,6 +100,8 @@ class LibraryPage(QWidget):
         btn_search.clicked.connect(self.search)
         btn_import = QPushButton("匯入圖片…")
         btn_import.clicked.connect(self.import_dialog)
+        btn_scan = QPushButton("重新掃描素材庫")
+        btn_scan.clicked.connect(self.rescan)
         bar = QHBoxLayout()
         bar.addWidget(self.keyword, 1)
         bar.addWidget(self.character)
@@ -108,6 +110,7 @@ class LibraryPage(QWidget):
         bar.addWidget(btn_search)
         bar.addSpacing(16)
         bar.addWidget(btn_import)
+        bar.addWidget(btn_scan)
 
         self.grid = QListWidget()
         self.grid.setViewMode(QListWidget.IconMode)
@@ -183,8 +186,13 @@ class LibraryPage(QWidget):
         self.character.blockSignals(False)
 
     def search(self):
-        res = self.lib.query(self.character.currentData() or None, self.emotion.currentData() or None,
-                             self.keyword.text(), limit=600, include_hidden=self.show_hidden.isChecked())
+        kw = self.keyword.text().strip()
+        if kw.startswith("#") and kw[1:].isdigit():   # #編號直接查那一張
+            one = self.lib.get(int(kw[1:]))
+            res = [one] if one else []
+        else:
+            res = self.lib.query(self.character.currentData() or None, self.emotion.currentData() or None,
+                                 kw, limit=600, include_hidden=self.show_hidden.isChecked())
         self.grid.clear()
         for a in res:
             item = QListWidgetItem(QIcon(str(self.lib.root / a.thumb)) if a.thumb else QIcon(),
@@ -197,6 +205,24 @@ class LibraryPage(QWidget):
     def selected(self):
         it = self.grid.currentItem()
         return self.lib.get(it.data(Qt.UserRole)) if it else None
+
+    def rescan(self):
+        """把資料夾裡還沒索引的圖補進素材庫（例如下載或手動複製進來的圖）。"""
+        if self.import_worker and self.import_worker.isRunning():
+            QMessageBox.information(self, "匯入進行中", "請等目前的圖片匯入完成後再重新掃描。")
+            return
+        from ..dataset import character_for_path
+        self.count_label.setText("掃描素材庫……")
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            added = self.lib.sync_missing(lambda rel: character_for_path(rel))
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.reload_characters()
+        self.search()
+        self.library_changed.emit()
+        self.count_label.setText(f"掃描完成：新增 {added} 張。顯示 {self.grid.count()} 張"
+                                 f"（素材庫共 {self.lib.count()} 張）")
 
     def _on_select(self, *_):
         a = self.selected()

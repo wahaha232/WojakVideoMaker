@@ -11,20 +11,9 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QMessa
                                QVBoxLayout, QWidget)
 
 from ..script import EMOTIONS, Script
+from ..voices import VOICE_OPTIONS
 
-# 常用中文聲音（2026-11-24 實測：zh-TW-YunJheNeural 多數句子失敗，所以不列為預設）
-VOICES = [
-    ("zh-TW-HsiaoChenNeural", "台灣 女 曉臻"),
-    ("zh-TW-HsiaoYuNeural", "台灣 女 曉雨"),
-    ("zh-TW-YunJheNeural", "台灣 男 雲哲（目前不穩定）"),
-    ("zh-CN-YunxiNeural", "大陸 男 雲希"),
-    ("zh-CN-YunjianNeural", "大陸 男 雲健"),
-    ("zh-CN-YunyangNeural", "大陸 男 雲揚（新聞）"),
-    ("zh-CN-XiaoxiaoNeural", "大陸 女 曉曉"),
-    ("zh-CN-XiaoyiNeural", "大陸 女 曉伊"),
-    ("zh-HK-WanLungNeural", "香港 男 雲龍"),
-    ("zh-HK-HiuGaaiNeural", "香港 女 曉佳"),
-]
+VOICES = VOICE_OPTIONS
 SAMPLE_TEXT = "你好，這是我的聲音試聽。"
 
 

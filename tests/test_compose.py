@@ -40,6 +40,19 @@ class ComposeTests(unittest.TestCase):
             self.assertIn(("wojak", "smile"), resolver.report)
             self.assertIn(("npc", "neutral"), resolver.report)
 
+    def test_mouth_overlay_only_when_requested(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(assets, "CACHE_DIR", Path(d) / "cache"):
+            script = load_script_text(SCRIPT.replace("name: 小明}", "name: 小明, mouth: [50, 55]}"))
+            scene = script.scenes[1]
+            resolver = AssetResolver(root=Path(d) / "lib", use_library=False)
+            closed = render_dialog_line(script, scene, 0, resolver=resolver, mouth=0.0)
+            opened = render_dialog_line(script, scene, 0, resolver=resolver, mouth=1.0)
+            self.assertNotEqual(closed.tobytes(), opened.tobytes())
+            self.assertEqual(closed.size, (1920, 1080))
+            plain = render_dialog_line(script, scene, 0, resolver=resolver)
+            self.assertNotEqual(plain.tobytes(), opened.tobytes())
+
     def test_font_error_lists_candidates(self):
         font.cache_clear()
         with mock.patch("wojak.compose.FONT_CANDIDATES", ["C:/no/such/font.ttf"]):

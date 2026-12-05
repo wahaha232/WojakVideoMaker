@@ -8,6 +8,7 @@ characters:                 # 角色表（必填，至少一個）
     asset: 素材名稱          # 必填，對應素材庫或暫用圖（例如 doomer、chad）
     voice: edge-tts 聲音     # 選填，預設 zh-CN-YunxiNeural
     name: 顯示名稱           # 選填，預設等於角色代號
+    mouth: true              # 選填，台詞播放時嘴巴開合；也可寫 [x, y] 指定位置（0～100）
 scenes:                     # 場景列表（必填，至少一個）
   - type: card              # 字卡：純文字畫面
     text: 主文字            # 必填
@@ -61,6 +62,7 @@ class Character:
     asset: str
     voice: str = DEFAULT_VOICE
     name: str = ""
+    mouth: tuple[float, float] | None = None   # 嘴巴位置（角色圖寬高的百分比）
 
 
 @dataclass
@@ -92,6 +94,19 @@ def _is_text(v) -> bool:
     return isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v).strip() != ""
 
 
+def _parse_mouth(v, where: str, errors: list[str]) -> tuple[float, float] | None:
+    """mouth 欄位：true＝預設位置、[x, y]＝自訂位置（角色圖寬高百分比）、false＝關閉。"""
+    if v is None or v is False:
+        return None
+    if v is True:
+        return (50.0, 65.0)
+    if (isinstance(v, (list, tuple)) and len(v) == 2
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 100 for x in v)):
+        return (float(v[0]), float(v[1]))
+    errors.append(f"{where} 的 mouth 必須是 true／false 或 [x, y]（0～100 的位置百分比）")
+    return None
+
+
 def parse_script(data) -> Script:
     """把 YAML 讀出來的資料轉成 Script；有任何問題就丟 ScriptError（一次列出全部問題）。"""
     errors: list[str] = []
@@ -120,7 +135,7 @@ def parse_script(data) -> Script:
                 errors.append(f"{where} 必須是對照表（asset / voice / name）")
                 continue
             for k in c:
-                if k not in ("asset", "voice", "name"):
+                if k not in ("asset", "voice", "name", "mouth"):
                     errors.append(f"{where} 有不認識的欄位「{k}」")
             if not _is_text(c.get("asset")):
                 errors.append(f"{where} 缺少 asset（素材名稱）")
@@ -131,8 +146,9 @@ def parse_script(data) -> Script:
                 voice = DEFAULT_VOICE
             name = c.get("name", key)
             voice = re.sub(r"\s*[（(].*$", "", str(voice)).strip()  # 去掉提示詞範本裡的「（女）」說明
+            mouth = _parse_mouth(c.get("mouth"), where, errors)
             characters[str(key)] = Character(str(key), str(c["asset"]).strip(), voice,
-                                             str(name).strip() if _is_text(name) else str(key))
+                                             str(name).strip() if _is_text(name) else str(key), mouth)
 
     scenes: list[Scene] = []
     raw_scenes = data.get("scenes")

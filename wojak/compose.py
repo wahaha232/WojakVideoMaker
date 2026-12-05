@@ -149,6 +149,21 @@ def _draw_bubble(img: Image.Image, text: str, name: str, anchor_x: int, anchor_y
 _default_resolver = None
 
 
+def draw_mouth(img: Image.Image, cx: float, cy: float, width: float, openness: float) -> None:
+    """在角色臉上畫嘴巴。width 是嘴巴寬度（像素），openness 0（閉）～1（大張）。"""
+    d = ImageDraw.Draw(img)
+    w = max(8.0, width)
+    h = max(w * 0.10, w * 0.62 * min(1.0, max(0.0, openness)))
+    line = max(2, int(round(w * 0.07)))
+    box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    d.ellipse(box, fill=(88, 28, 32, 255), outline=(24, 24, 28, 255), width=line)
+    if openness >= 0.5:
+        inner_h = h * 0.30
+        d.rectangle((box[0] + line, box[1] + line, box[2] - line, box[1] + inner_h),
+                    fill=(248, 248, 246, 255))
+
+
+
 def get_resolver():
     global _default_resolver
     if _default_resolver is None:
@@ -157,8 +172,11 @@ def get_resolver():
     return _default_resolver
 
 
-def render_dialog_line(script: Script, scene: Scene, line_index: int, size=SIZE, resolver=None) -> Image.Image:
-    """dialog 場景的第 line_index 句畫面。每個角色顯示自己最近一次說話時的表情。"""
+def render_dialog_line(script: Script, scene: Scene, line_index: int, size=SIZE, resolver=None,
+                       mouth: float | None = None) -> Image.Image:
+    """dialog 場景的第 line_index 句畫面。每個角色顯示自己最近一次說話時的表情。
+
+    mouth：說話角色的張嘴幅度 0～1；None 表示不畫嘴巴動畫（角色設定沒開 mouth 時）。"""
     w, h = size
     img = placeholder.draw_background(scene.background, size).convert("RGBA")
     speakers = _speakers(scene)
@@ -172,6 +190,7 @@ def render_dialog_line(script: Script, scene: Scene, line_index: int, size=SIZE,
 
     resolver = resolver or get_resolver()
     bubble_anchor = None
+    mouth_box = None
     for who, cx in zip(speakers, centers):
         ch = script.characters[who]
         art = resolver.character_image(ch.asset, emotions[who], who)
@@ -189,6 +208,14 @@ def render_dialog_line(script: Script, scene: Scene, line_index: int, size=SIZE,
         img.alpha_composite(art, (x, y))
         if talking:
             bubble_anchor = (cx, y + 40)
+            mouth_box = (x, y, aw, ah)
+
+    if mouth is not None and mouth_box is not None:
+        ch = script.characters[current.who]
+        if ch.mouth is not None:
+            bx, by, bw, bh = mouth_box
+            draw_mouth(img, bx + bw * ch.mouth[0] / 100.0, by + bh * ch.mouth[1] / 100.0,
+                       bw * 0.15, mouth)
 
     if bubble_anchor:
         _draw_bubble(img, current.text, script.characters[current.who].name, *bubble_anchor)

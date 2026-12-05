@@ -81,7 +81,9 @@ class PreviewPage(QWidget):
         if j is None:
             img = compose.render_card(sc)
         else:
-            img = compose.render_dialog_line(self.script, sc, j, resolver=self.resolver_factory())
+            ch = self.script.characters[sc.lines[j].who]
+            mouth = 0.6 if ch.mouth is not None else None
+            img = compose.render_dialog_line(self.script, sc, j, resolver=self.resolver_factory(), mouth=mouth)
             if self.burn_subtitles:
                 img = draw_subtitle(img, sc.lines[j].text)
         return QPixmap.fromImage(ImageQt(img.convert("RGBA")))

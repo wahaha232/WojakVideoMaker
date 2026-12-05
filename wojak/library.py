@@ -228,6 +228,35 @@ class Library:
         args.append(limit)
         return [self._row(r) for r in self.db.execute(sql, args)]
 
+    def sync_missing(self, infer=None, progress=None) -> int:
+        """把素材庫資料夾裡「有檔案、索引沒有」的圖補進資料庫，回傳新增張數。
+
+        infer(rel_path) 回傳 (角色, 表情, 標籤)；沒給就歸到 unsorted。
+        progress(已處理, 總數) 可選，讓 GUI 顯示進度。"""
+        known = {r[0] for r in self.db.execute("SELECT file FROM assets")}
+        pending = []
+        for p in self.root.rglob("*"):
+            if not p.is_file() or p.suffix.lower() not in IMAGE_EXTS:
+                continue
+            rel = p.relative_to(self.root).as_posix()
+            if rel.startswith("thumbs/") or rel in known:
+                continue
+            pending.append((p, rel))
+        added = 0
+        for p, rel in pending:
+            character, emotion, tags = infer(rel) if infer else ("unsorted", "neutral", "")
+            try:
+                self.add(p, character, emotion, tags, source="scan", commit=False)
+                added += 1
+            except Exception:
+                continue
+            if added % 200 == 0:
+                self.db.commit()
+            if progress:
+                progress(added, len(pending))
+        self.db.commit()
+        return added
+
     def stats(self) -> list[tuple[str, str, int]]:
         return [tuple(r) for r in self.db.execute(
             "SELECT character, emotion, COUNT(*) FROM assets GROUP BY character, emotion ORDER BY character, emotion")]

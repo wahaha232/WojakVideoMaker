@@ -1,0 +1,12 @@
+title: 嘴巴動畫示範
+characters:
+  a: {asset: "#36", name: 阿宅, mouth: true}
+  b: {asset: "#37", name: 老王, mouth: true}
+scenes:
+  - {type: card, text: 嘴巴動畫示範, subtext: 角色設定加上 mouth 就會隨台詞開合, duration: 2}
+  - type: dialog
+    background: office
+    lines:
+      - {who: a, emotion: neutral, text: 你知道嗎？這個影片的嘴巴會動！}
+      - {who: b, emotion: sad, text: 我原本只是來當背景的。}
+      - {who: a, emotion: smile, text: 現在你也是會說話的角色了！}

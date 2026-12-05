@@ -5,14 +5,16 @@ from .. import paths
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QListWidget,
-                               QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTreeWidget, QTreeWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMessageBox,
+                               QPlainTextEdit, QPushButton, QSpinBox, QSplitter, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..prompt import build_prompt, extract_yaml
 from ..script import Script, ScriptError, load_script_text
+from ..scriptgen import THEMES, generate_llm_yaml, generate_offline_yaml
 
 EXAMPLES = paths.EXAMPLES_DIR
 
@@ -42,6 +44,9 @@ class ScriptPage(QWidget):
         btn_save_as.clicked.connect(self.save_as)
         btn_check = QPushButton("檢查格式")
         btn_check.clicked.connect(self.check)
+        btn_gen = QPushButton("✨ 腳本產生器…")
+        btn_gen.setToolTip("內建開源 Wojak 範本引擎（離線可用）或呼叫本機／開源 LLM 產生劇本")
+        btn_gen.clicked.connect(self.open_generator)
         btn_prompt = QPushButton("複製提示詞範本…")
         btn_prompt.setToolTip("複製後貼到 ChatGPT / Gemini，它會照格式寫出劇情")
         btn_prompt.clicked.connect(self.copy_prompt)
@@ -49,7 +54,7 @@ class ScriptPage(QWidget):
         btn_paste.setToolTip("貼上 ChatGPT / Gemini 的回覆，會自動取出 YAML 區塊")
         btn_paste.clicked.connect(self.paste_clipboard)
         top = QHBoxLayout()
-        for b in (btn_prompt, btn_paste, btn_open, btn_save, btn_save_as, btn_check):
+        for b in (btn_gen, btn_prompt, btn_paste, btn_open, btn_save, btn_save_as, btn_check):
             top.addWidget(b)
         top.addStretch()
         self.file_label = QLabel("（未存檔）")
@@ -113,6 +118,17 @@ class ScriptPage(QWidget):
         if f:
             self.path = Path(f)
             self.save()
+
+    def open_generator(self):
+        if self._dirty and not self.ask_discard():
+            return
+        from ..library import Library
+        with Library() as lib:
+            assets = lib.list_characters(order_by_count=True)
+        dlg = ScriptGeneratorDialog(assets or None, self)
+        if dlg.exec() == QDialog.Accepted and dlg.generated_yaml:
+            self.set_text(dlg.generated_yaml)
+            self.status.setText("已套用腳本產生器產生的劇本（可直接預覽或微調台詞）")
 
     def copy_prompt(self, topic: str | None = None) -> str | None:
         if topic is None:
@@ -188,3 +204,140 @@ class ScriptPage(QWidget):
     def maybe_discard(self) -> bool:
         """有未存檔修改時詢問；回傳 True 表示可以繼續（存檔或使用者同意放棄）。"""
         return True if not self._dirty else self.ask_discard()
+
+
+class _LLMGenerateWorker(QThread):
+    done = Signal(str, str)  # (yaml_text, error)
+
+    def __init__(self, topic: str, base_url: str, model: str, api_key: str,
+                 lines: int, assets: list[str] | None, mouth: bool, parent=None):
+        super().__init__(parent)
+        self.args = (topic, base_url, model, api_key, lines, assets, mouth)
+
+    def run(self):
+        try:
+            text = generate_llm_yaml(*self.args)
+            self.done.emit(text, "")
+        except Exception as e:
+            self.done.emit("", str(e))
+
+
+class ScriptGeneratorDialog(QDialog):
+    """內建腳本產生器對話框：支援離線開源範本引擎與開源 LLM API（Ollama 等）。"""
+
+    def __init__(self, assets: list[str] | None = None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Wojak 腳本產生器（開源資源）")
+        self.resize(520, 380)
+        self.assets = assets
+        self.generated_yaml = ""
+        self._worker: _LLMGenerateWorker | None = None
+        self._settings = QSettings("WojakVideoMaker", "ScriptGenerator")
+
+        self.mode = QComboBox()
+        self.mode.addItem("離線開源範本引擎（免 API Key，立即產生）", "offline")
+        self.mode.addItem("開源 LLM API（Ollama / LM Studio / Groq 等）", "llm")
+        self.mode.currentIndexChanged.connect(self._sync_mode)
+
+        self.topic = QLineEdit()
+        self.topic.setPlaceholderText("輸入影片主題（例：星期一不想上班、跟風買股票）")
+
+        self.theme = QComboBox()
+        for t in THEMES:
+            self.theme.addItem(t.label, t.key)
+
+        self.lines = QSpinBox()
+        self.lines.setRange(4, 16)
+        self.lines.setValue(9)
+
+        self.mouth = QCheckBox("自動開啟角色嘴巴動畫（mouth: true）")
+        self.mouth.setChecked(True)
+
+        self.base_url = QLineEdit(self._settings.value("base_url", "http://localhost:11434/v1"))
+        self.model = QLineEdit(self._settings.value("model", "qwen2.5:7b"))
+        self.api_key = QLineEdit(self._settings.value("api_key", ""))
+        self.api_key.setEchoMode(QLineEdit.Password)
+        self.api_key.setPlaceholderText("本機 Ollama 可留白")
+
+        form = QFormLayout()
+        form.addRow("產生模式：", self.mode)
+        form.addRow("影片主題：", self.topic)
+        form.addRow("開源風格範本：", self.theme)
+        form.addRow("台詞句數：", self.lines)
+        form.addRow("", self.mouth)
+        form.addRow("LLM API 網址：", self.base_url)
+        form.addRow("模型名稱：", self.model)
+        form.addRow("API Key（選填）：", self.api_key)
+
+        self.status = QLabel("提示：離線模式會自動搭配素材庫角色與 Wojak 語音包。")
+        self.status.setWordWrap(True)
+
+        self.btn_go = QPushButton("產生劇本")
+        self.btn_go.clicked.connect(self._generate)
+        btn_cancel = QPushButton("取消")
+        btn_cancel.clicked.connect(self.reject)
+        btns = QHBoxLayout()
+        btns.addStretch()
+        btns.addWidget(self.btn_go)
+        btns.addWidget(btn_cancel)
+
+        lay = QVBoxLayout(self)
+        lay.addLayout(form)
+        lay.addWidget(self.status)
+        lay.addStretch()
+        lay.addLayout(btns)
+        self._sync_mode()
+
+    def _sync_mode(self):
+        is_llm = self.mode.currentData() == "llm"
+        self.theme.setEnabled(not is_llm)
+        self.base_url.setEnabled(is_llm)
+        self.model.setEnabled(is_llm)
+        self.api_key.setEnabled(is_llm)
+
+    def _generate(self):
+        topic = self.topic.text().strip()
+        if self.mode.currentData() == "offline":
+            try:
+                self.generated_yaml = generate_offline_yaml(
+                    topic=topic,
+                    theme=self.theme.currentData(),
+                    lines=self.lines.value(),
+                    assets=self.assets,
+                    mouth=self.mouth.isChecked(),
+                )
+            except Exception as e:
+                QMessageBox.warning(self, "產生失敗", str(e))
+                return
+            self.accept()
+            return
+
+        if not topic:
+            QMessageBox.warning(self, "缺少主題", "使用 LLM 模式時請輸入影片主題。")
+            return
+        self._settings.setValue("base_url", self.base_url.text().strip())
+        self._settings.setValue("model", self.model.text().strip())
+        self._settings.setValue("api_key", self.api_key.text().strip())
+        self.btn_go.setEnabled(False)
+        self.status.setText("正在呼叫開源 LLM 產生劇本，請稍候……")
+        w = _LLMGenerateWorker(
+            topic, self.base_url.text().strip(), self.model.text().strip(),
+            self.api_key.text().strip(), self.lines.value(), self.assets,
+            self.mouth.isChecked(), self,
+        )
+        w.done.connect(self._on_llm_done)
+        self._worker = w
+        w.start()
+
+    def _on_llm_done(self, text: str, err: str):
+        self.btn_go.setEnabled(True)
+        if err:
+            self.status.setText(f"<span style='color:#c0392b'>產生失敗：{err}</span>")
+            return
+        self.generated_yaml = text
+        self.accept()
+
+    def reject(self):
+        if self._worker and self._worker.isRunning():
+            self._worker.wait(1000)
+        super().reject()

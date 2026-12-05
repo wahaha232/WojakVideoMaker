@@ -2,7 +2,7 @@
 from PyInstaller.utils.hooks import collect_data_files
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('examples', 'examples')]
+datas = [('examples', 'examples'), ('assets/icon/wojak.ico', 'assets/icon')]
 binaries = []
 hiddenimports = []
 datas += collect_data_files('edge_tts')
@@ -31,6 +31,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name='WojakVideoMaker',
+    icon='assets/icon/wojak.ico',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

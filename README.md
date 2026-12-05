@@ -36,6 +36,7 @@
 - 場景：`card`（字卡）、`dialog`（對話）
 - 表情：neutral、smile、cry、angry、smug、sad、shock（常見英文同義詞會自動轉換，例如 happy→smile、tired→sad）
 - 背景：office、home、street、night、default，或圖檔路徑
+- 嘴巴動畫：角色的 `mouth` 設成 `true` 就會在台詞播放時開合（預設位置在角色圖 50%、65%）；位置不對時改寫 `mouth: [x, y]`（0～100 的寬高百分比）微調，`false` 或不寫就不畫。範例見 `examples/嘴巴動畫.yaml`。
 
 ## 配音與字幕
 

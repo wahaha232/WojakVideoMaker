@@ -9,3 +9,5 @@ build/
 dist/
 *.spec.bak
 WojakVideoMaker_全部程式碼.txt
+assets/music/
+assets/sfx/

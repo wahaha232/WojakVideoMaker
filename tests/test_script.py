@@ -73,6 +73,25 @@ scenes:
         msg = "\n".join(cm.exception.errors)
         self.assertEqual(msg.count("duration 必須是 0.5～30 的秒數"), 2)
 
+    def test_mouth_setting(self):
+        s = load_script_text("title: t\ncharacters:\n"
+                             "  a: {asset: x, mouth: true}\n"
+                             "  b: {asset: y, mouth: [40, 70]}\n"
+                             "  c: {asset: z}\n"
+                             "scenes:\n  - {type: card, text: 嗨}\n")
+        self.assertEqual(s.characters["a"].mouth, (50.0, 65.0))
+        self.assertEqual(s.characters["b"].mouth, (40.0, 70.0))
+        self.assertIsNone(s.characters["c"].mouth)
+
+    def test_mouth_invalid_values(self):
+        text = ("title: t\ncharacters:\n"
+                "  a: {asset: x, mouth: [200, 10]}\n"
+                "  b: {asset: y, mouth: 嘴巴}\n"
+                "scenes:\n  - {type: card, text: 嗨}\n")
+        with self.assertRaises(ScriptError) as cm:
+            load_script_text(text)
+        self.assertEqual("\n".join(cm.exception.errors).count("mouth 必須是"), 2)
+
     def test_numeric_text_fields_are_coerced(self):
         s = load_script_text("title: 2026\ncharacters: {1: {asset: 5}}\n"
                              "scenes:\n  - {type: card, text: 123, duration: 1}\n")

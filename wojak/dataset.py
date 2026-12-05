@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import time
 import urllib.parse
@@ -44,6 +45,31 @@ APPROVED: dict[str, tuple[str, str, str]] = {
     "5_Grug":            ("grug", "neutral", ""),
     "5_Yes_Honey":       ("yes_honey", "smile", "honey"),
     "5_Trad_Wife":       ("trad_wife", "neutral", "wife"),
+    "5_Abusive_Wife":    ("abusive_wife", "neutral", ""),
+    "5_Alien":           ("alien", "neutral", ""),
+    "5_Animal":          ("animal", "neutral", ""),
+    "5_Arthoe":          ("arthoe", "smug", ""),
+    "5_Ashbie_and_Enbie_Girl": ("ashbie", "neutral", "girl"),
+    "5_Blackjak":        ("blackjak", "neutral", ""),
+    "5_Blobjak":         ("blobjak", "neutral", ""),
+    "5_Bruce":           ("bruce", "neutral", ""),
+    "5_Coomer":          ("coomer", "sad", ""),
+    "5_Craig":           ("craig", "neutral", ""),
+    "5_Daddys_Girl":     ("daddys_girl", "neutral", "girl"),
+    "5_E-Thot":          ("e_thot", "smug", ""),
+    "5_Groomer":         ("groomer", "neutral", ""),
+    "5_Hooker":          ("hooker", "smug", ""),
+    "5_Objakt":          ("objakt", "neutral", ""),
+    "5_Oomer":           ("oomer", "neutral", ""),
+    "5_Pepe":            ("pepe", "neutral", ""),
+    "5_Poljak":          ("poljak", "neutral", ""),
+    "5_Shroomjak":       ("shroomjak", "shock", ""),
+    "5_Stronkjak":       ("stronkjak", "angry", ""),
+    "5_Tomboy":          ("tomboy", "neutral", ""),
+    "5_Trad_Boywife":    ("trad_boywife", "neutral", ""),
+    "5_Twinkjak":        ("twinkjak", "smile", ""),
+    "5_Wojak_with_Background": ("wojak_bg", "neutral", "background"),
+    "5_unsorted":        ("unsorted", "neutral", ""),
 }
 
 # 檔名關鍵字 → 表情（覆蓋分類的預設表情）
@@ -143,6 +169,35 @@ def guess_emotion(path: str, default: str) -> str:
         if kw in name:
             return emo
     return default
+
+
+def character_for_path(rel: str) -> tuple[str, str, str]:
+    """素材庫相對路徑 → (角色, 表情, 標籤)。認得 hf、wojak-faces、wojak-parts 資料夾，其他歸到 unsorted。
+
+    有沒有一開始的 "hf/" 都可以（HF API 回傳的路徑沒有這一段）。"""
+    parts = PurePosixPath(rel).parts
+    if parts and parts[0] == "hf":
+        parts = parts[1:]
+    if len(parts) >= 2:
+        top = parts[0]
+        if top == "wojak-faces":
+            stem = PurePosixPath(rel).stem.lower()
+            char = "pepe" if "pepe" in stem else "wojak"
+            return char, guess_emotion(rel, "neutral"), "wojak-faces"
+        if top == "wojak-parts":
+            stem = PurePosixPath(rel).stem.lower()
+            part_type = re.sub(r"\d+$", "", stem).lstrip("_")
+            if part_type == "bg":
+                return "wojak_bg", "neutral", "wojak-parts bg background"
+            is_girl = "girl" in [p.lower() for p in parts[1:-1]]
+            girl_tag = "girl " if is_girl else ""
+            return "wojak_parts", "neutral", f"wojak-parts {girl_tag}{part_type}".strip()
+        info = APPROVED.get(top)
+        if info:
+            character, emo, tag = info
+            tags = f"{top.split('_', 1)[1].lower().replace('_', ' ')} {tag} hf".strip()
+            return character, guess_emotion(rel, emo), tags
+    return "unsorted", "neutral", ""
 
 
 def download(the_plan: dict, root: Path = ROOT, log=print) -> dict:

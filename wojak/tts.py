@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from . import paths, proc
+from . import paths, proc, voices
 
 import asyncio
 import hashlib
@@ -70,7 +70,8 @@ def wav_duration(path: Path) -> float:
 
 
 async def _synthesize(text: str, voice: str, mp3: Path) -> list[dict]:
-    comm = edge_tts.Communicate(text, voice, boundary="SentenceBoundary")
+    base_voice, rate, pitch = voices.resolve_voice(voice)
+    comm = edge_tts.Communicate(text, base_voice, rate=rate, pitch=pitch, boundary="SentenceBoundary")
     marks: list[dict] = []
     with open(mp3, "wb") as f:
         async for chunk in comm.stream():

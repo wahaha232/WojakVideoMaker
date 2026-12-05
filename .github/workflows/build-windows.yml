@@ -1,0 +1,84 @@
+name: Build Windows Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Read app version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = python -c "import wojak; print(wojak.__version__)"
+          $v = $v.Trim()
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+          echo "Building WojakVideoMaker v$v"
+
+      - name: Build Windows executable (PyInstaller)
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --log-level WARN WojakVideoMaker.spec
+          if (-not (Test-Path "dist/WojakVideoMaker/WojakVideoMaker.exe")) {
+            throw "WojakVideoMaker.exe was not created"
+          }
+
+      - name: Package release ZIP and SHA256SUMS
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path release_out | Out-Null
+          $zipName = "WojakVideoMaker-win64-v$v.zip"
+          $zipPath = Join-Path "release_out" $zipName
+          Compress-Archive -Path "dist/WojakVideoMaker/*" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zipName" | Out-File -FilePath "release_out/SHA256SUMS.txt" -Encoding ascii -NoNewline
+          Get-ChildItem release_out
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WojakVideoMaker-win64
+          path: release_out/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $tag = "v$v"
+          $zipPath = "release_out/WojakVideoMaker-win64-v$v.zip"
+          $shaPath = "release_out/SHA256SUMS.txt"
+          $notes = "WojakVideoMaker v$v Windows 建置版（含雲端更新、內建開源腳本產生器、Wojak 語音包與嘴巴動畫）。"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zipPath $shaPath --clobber
+            gh release edit $tag --title "WojakVideoMaker $tag" --notes $notes
+          } else {
+            gh release create $tag $zipPath $shaPath --title "WojakVideoMaker $tag" --notes $notes
+          }

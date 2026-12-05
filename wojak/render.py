@@ -18,7 +18,7 @@ from typing import Callable
 
 from PIL import Image, ImageDraw
 
-from . import compose, paths, proc, tts
+from . import compose, lipsync, paths, proc, tts
 from .script import Script
 
 FPS = 30
@@ -153,6 +153,7 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
             spans = []
             first_start = sents[0][0] if sents else 0.0
             lead_end = t + LEAD_IN + first_start
+            speech_end = t + LEAD_IN + (sents[-1][1] if sents else 0.0)
             for k, (s_start, s_end, s_text) in enumerate(sents):
                 # 第一句字幕從 LEAD_IN（加上第一句自己的 offset）結束後才出現；
                 # 前面另放一張沒有字幕的畫面，不要讓字幕比配音早出現。
@@ -160,7 +161,37 @@ def render_video(script: Script, out_dir: str | Path, log: Callable[[str], None]
                 seg_end = t + LEAD_IN + sents[k + 1][0] if k + 1 < len(sents) else t + line_len
                 spans.append((seg_start, seg_end, t + LEAD_IN + s_start,
                               min(seg_end, t + LEAD_IN + s_end + 0.3), s_text))
-            if burn_subtitles:
+            if not spans:                       # 沒有句子資料：整句一張圖，避免時間軸漏格
+                p = frames_dir / f"scene{i:02d}_line{j:02d}.png"
+                base.save(p)
+                segments.append(Segment(p, t, t + line_len))
+            elif ch.mouth is not None:
+                # 嘴巴動畫：依台詞節奏把一句切成多張小畫面（同一句字幕照樣蓋在每張上）
+                cues.extend((c0, c1, s_text) for _a, _b, c0, c1, s_text in spans)
+                if lead_end > t:
+                    lead = frames_dir / f"scene{i:02d}_line{j:02d}_lead.png"
+                    compose.render_dialog_line(script, scene, j - 1, resolver=resolver, mouth=0.0).save(lead)
+                    segments.append(Segment(lead, t, lead_end))
+                for k, (seg_start, seg_end, _c0, _c1, s_text) in enumerate(spans):
+                    anim_end = min(seg_end, speech_end)
+                    parts = [(a, b, s) for a, b, s in lipsync.runs(s_text, seg_start, anim_end)]
+                    if seg_end > anim_end:
+                        parts.append((anim_end, seg_end, 0.0))
+                    mouth_cache: dict[float, Path] = {}
+                    for m, (a, b, openness) in enumerate(parts):
+                        check_cancel()
+                        key = round(openness, 3)
+                        p = mouth_cache.get(key)
+                        if p is None:
+                            frame = compose.render_dialog_line(script, scene, j - 1, resolver=resolver,
+                                                               mouth=openness)
+                            if burn_subtitles:
+                                frame = draw_subtitle(frame, s_text)
+                            p = frames_dir / f"scene{i:02d}_line{j:02d}_{k + 1:02d}_{m + 1:02d}.png"
+                            frame.save(p)
+                            mouth_cache[key] = p
+                        segments.append(Segment(p, a, b))
+            elif burn_subtitles:
                 if lead_end > t:
                     lead = frames_dir / f"scene{i:02d}_line{j:02d}_lead.png"
                     base.save(lead)

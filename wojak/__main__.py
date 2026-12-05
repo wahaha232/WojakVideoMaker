@@ -53,6 +53,14 @@ def main(argv: list[str] | None = None) -> int:
     p_model.add_argument("action", choices=["download"], nargs="?", default="download")
     p_setup = sub.add_parser("setup", help="下載同意範圍的素材庫與 rembg 模型")
     p_setup.add_argument("--limit-mb", type=float, default=0, help="素材總量上限 MB；0=不限（預設）")
+    p_sfx = sub.add_parser("sfx", help="開源迷因／CC0 音效與語音包：download / list")
+    p_sfx.add_argument("action", choices=["download", "list"], nargs="?", default="list")
+    p_gen = sub.add_parser("generate", help="使用內建開源範本產生劇本 YAML")
+    p_gen.add_argument("topic", help="影片主題")
+    p_gen.add_argument("--theme", default="workplace", help="風格範本（workplace/investing/latenight/tech/fitness/daily）")
+    p_gen.add_argument("--lines", type=int, default=9, help="台詞句數（4～16）")
+    p_gen.add_argument("--no-mouth", action="store_true", help="關閉嘴巴動畫")
+    p_gen.add_argument("-o", "--out", help="輸出 YAML 路徑（未填則印到標準輸出）")
     args = ap.parse_args(argv)
 
     def limit_bytes() -> int | None:
@@ -98,6 +106,30 @@ def main(argv: list[str] | None = None) -> int:
                 for f in args.files:
                     aid, method = lib.import_image(f, args.character, args.emotion, args.tags, args.cutout)
                     print(f"已加入 #{aid}（去背：{method}）：{f}")
+        return 0
+    if args.cmd == "sfx":
+        from . import voices
+        if args.action == "download":
+            res = voices.download_open_source_sfx()
+            print(f"音效包完成：新下載 {res['downloaded']}、跳過 {res['skipped']}、失敗 {res['failed']}")
+            return 0 if res["failed"] == 0 else 1
+        files = voices.list_sfx()
+        for f in files:
+            print(f.relative_to(voices.SFX_DIR).as_posix())
+        print(f"共 {len(files)} 個音效檔；內建 {len(voices.WOJAK_PRESETS)} 組 Wojak 語音預設")
+        return 0
+    if args.cmd == "generate":
+        from .library import Library
+        from .scriptgen import generate_offline_yaml
+        with Library() as lib:
+            assets = lib.list_characters(order_by_count=True)
+        yml = generate_offline_yaml(args.topic, theme=args.theme, lines=args.lines,
+                                    assets=assets or None, mouth=not args.no_mouth)
+        if args.out:
+            Path(args.out).write_text(yml, encoding="utf-8")
+            print(f"已產生劇本：{args.out}")
+        else:
+            print(yml)
         return 0
     if args.cmd == "dataset":
         from . import dataset
