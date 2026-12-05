@@ -63,7 +63,7 @@ class Asset:
 
 class Library:
     def __init__(self, root: str | Path = ROOT):
-        self.root = Path(root)
+        self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "thumbs").mkdir(exist_ok=True)
         self.db = sqlite3.connect(self.root / "library.db")
@@ -119,8 +119,8 @@ class Library:
                 dest = dest_dir / f"{src.stem}_{n}{src.suffix}"
                 n += 1
             shutil.copy2(src, dest)
-            src = dest
-            rel = dest.relative_to(self.root.resolve()).as_posix()
+            src = dest.resolve()
+            rel = src.relative_to(self.root.resolve()).as_posix()
         thumb, w, h, alpha = self._make_thumb(src, rel)
         if isinstance(tags, list):
             tags = " ".join(tags)
