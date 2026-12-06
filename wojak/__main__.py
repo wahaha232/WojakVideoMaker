@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     p_gen = sub.add_parser("generate", help="使用內建開源範本產生劇本 YAML")
     p_gen.add_argument("topic", help="影片主題")
     p_gen.add_argument("--theme", default="workplace", help="風格範本（workplace/investing/latenight/tech/fitness/daily）")
-    p_gen.add_argument("--lines", type=int, default=9, help="台詞句數（4～16）")
+    p_gen.add_argument("--lines", type=int, default=9, help="台詞句數（預設 9，不設上限）")
     p_gen.add_argument("--no-mouth", action="store_true", help="關閉嘴巴動畫")
     p_gen.add_argument("-o", "--out", help="輸出 YAML 路徑（未填則印到標準輸出）")
     args = ap.parse_args(argv)

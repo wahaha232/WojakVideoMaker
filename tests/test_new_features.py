@@ -45,6 +45,12 @@ class ScriptGenTests(unittest.TestCase):
         sc = load_script_text(yml)
         self.assertTrue(all(ch.mouth is None for ch in sc.characters.values()))
 
+    def test_offline_generator_unlocked_line_count(self):
+        yml = scriptgen.generate_offline_yaml("長劇本", theme="workplace", lines=30, mouth=True, seed=7)
+        sc = load_script_text(yml)
+        total_lines = sum(len(s.lines) for s in sc.scenes)
+        self.assertEqual(total_lines, 30)
+
     def test_llm_generator_extracts_and_validates(self):
         sample_yaml = ("```yaml\n"
                        "title: AI 測試\n"

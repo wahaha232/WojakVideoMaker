@@ -247,7 +247,7 @@ class ScriptGeneratorDialog(QDialog):
             self.theme.addItem(t.label, t.key)
 
         self.lines = QSpinBox()
-        self.lines.setRange(4, 16)
+        self.lines.setRange(1, 999)
         self.lines.setValue(9)
 
         self.mouth = QCheckBox("自動開啟角色嘴巴動畫（mouth: true）")

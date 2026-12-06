@@ -204,10 +204,39 @@ def _story_beats(theme_key: str, topic: str, rng: random.Random) -> list[list[di
     ]
 
 
+def _expand_lines(base_lines: list[dict], count: int, topic: str, rng: random.Random) -> list[dict]:
+    """依指定句數裁切或延伸台詞，不限制最大句數。"""
+    if count <= len(base_lines):
+        return base_lines[:count]
+    chars = list(dict.fromkeys(ln["who"] for ln in base_lines))
+    emos = ["neutral", "smile", "sad", "angry", "smug", "shock", "cry"]
+    extra_pool = [
+        f"說真的，「{topic}」這件事越想越不對勁。",
+        "等等，你剛剛說的那句話再講一次？",
+        "我早就猜到事情會變成這樣了。",
+        "先別急，我們冷靜下來分析一下。",
+        "冷靜不了啦，你看這像正常的情況嗎！",
+        "其實換個角度想，也許還有轉機。",
+        "你每次都這樣講，結果最後還是我收拾。",
+        "好吧，這次我承認確實有點失控了。",
+        "那接下來到底該怎麼辦？",
+        "先喝口水喘一下，再繼續面對現實吧。",
+    ]
+    out = list(base_lines)
+    idx = 0
+    while len(out) < count:
+        who = chars[idx % len(chars)]
+        emo = emos[(idx + rng.randint(0, len(emos) - 1)) % len(emos)]
+        text = extra_pool[idx % len(extra_pool)]
+        out.append({"who": who, "emotion": emo, "text": text})
+        idx += 1
+    return out
+
+
 def generate_offline_yaml(topic: str, theme: str = "workplace", lines: int = 9,
                           assets: list[str] | None = None, mouth: bool = True,
                           seed: int | None = None) -> str:
-    """使用內建開源 Wojak 範本引擎離線產生合法 YAML 劇本。"""
+    """使用內建開源 Wojak 範本引擎離線產生合法 YAML 劇本（台詞句數不設上限）。"""
     theme_key = theme if theme in THEME_MAP else "daily"
     info = THEME_MAP[theme_key]
     rng = random.Random(seed)
@@ -216,23 +245,31 @@ def generate_offline_yaml(topic: str, theme: str = "workplace", lines: int = 9,
 
     characters = _build_characters(theme_key, assets, mouth=mouth)
     act1, act2 = _story_beats(theme_key, clean_topic, rng)
-    target = max(4, min(16, int(lines)))
-    if len(act1) + len(act2) > target:
-        keep1 = max(2, target // 2)
-        keep2 = max(2, target - keep1)
-        act1 = act1[:keep1]
-        act2 = act2[:keep2]
-
-    doc = {
-        "title": title,
-        "characters": characters,
-        "scenes": [
+    target = max(1, int(lines))
+    if target == 1:
+        act1 = act1[:1]
+        scenes = [
+            {"type": "card", "text": title, "subtext": info.subtitle, "duration": 2.2},
+            {"type": "dialog", "background": info.background, "lines": act1},
+            {"type": "card", "text": "訂閱按讚，下集見！", "subtext": "你也有遇過這種事嗎？留言告訴我", "duration": 2.2},
+        ]
+    else:
+        keep1 = max(1, target // 2)
+        keep2 = max(1, target - keep1)
+        act1 = _expand_lines(act1, keep1, clean_topic, rng)
+        act2 = _expand_lines(act2, keep2, clean_topic, rng)
+        scenes = [
             {"type": "card", "text": title, "subtext": info.subtitle, "duration": 2.2},
             {"type": "dialog", "background": info.background, "lines": act1},
             {"type": "card", "text": "五分鐘後……", "duration": 1.6},
             {"type": "dialog", "background": info.background, "lines": act2},
             {"type": "card", "text": "訂閱按讚，下集見！", "subtext": "你也有遇過這種事嗎？留言告訴我", "duration": 2.2},
-        ],
+        ]
+
+    doc = {
+        "title": title,
+        "characters": characters,
+        "scenes": scenes,
     }
     text = yaml.safe_dump(doc, allow_unicode=True, sort_keys=False, width=200)
     load_script_text(text)  # 保證一定合法
