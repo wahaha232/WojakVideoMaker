@@ -66,7 +66,11 @@ class UpdaterTests(unittest.TestCase):
         self.assertTrue(updater.is_newer("v1.0.0", "0.9.9"))
         self.assertFalse(updater.is_newer("v0.3.0", "0.3.0"))
         self.assertFalse(updater.is_newer("0.2.9", "0.3.0"))
-        self.assertEqual(updater.parse_version(__version__), (0, 3, 0))
+        self.assertGreaterEqual(updater.parse_version(__version__), (0, 3, 1))
+
+    def test_main_window_run_has_no_local_qtimer_shadow(self):
+        from wojak.gui import main_window
+        self.assertNotIn("QTimer", main_window.run.__code__.co_varnames)
 
     def test_check_update_parses_release(self):
         payload = {

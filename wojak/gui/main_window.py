@@ -177,7 +177,6 @@ def run(argv=None) -> int:
         w.script_page.load_file(example)
     w.show()
     if selftest_out is not None:
-        from PySide6.QtCore import QTimer
         QTimer.singleShot(1000, lambda: _selftest(app, w, selftest_out))
     else:
         QTimer.singleShot(2500, w.start_background_update_check)
