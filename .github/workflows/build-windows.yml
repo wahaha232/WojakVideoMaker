@@ -9,7 +9,13 @@ permissions:
   contents: write
 
 jobs:
+  # 資安檢查：推送時只報告（不擋編譯），發版時必須通過
+  security:
+    uses: ./.github/workflows/security.yml
+
   build-windows:
+    needs: security
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -64,6 +70,13 @@ jobs:
           name: WojakVideoMaker-win64
           path: release_out/*
           retention-days: 30
+
+      - name: 資安關卡（發版必須通過資安檢查）
+        if: ${{ needs.security.result != 'success' }}
+        shell: bash
+        run: |
+          echo "::error::資安檢查未通過（結果：${{ needs.security.result }}），停止發版。請看 Security Scan 的摘要與 security-reports。"
+          exit 1
 
       - name: Publish GitHub Release
         shell: pwsh
